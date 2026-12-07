@@ -1,0 +1,645 @@
+{
+  "areas": [
+    {
+      "id": "backend",
+      "name": {
+        "pt-BR": "Backend",
+        "en": "Backend"
+      },
+      "techs": [
+        {
+          "id": "dotnet",
+          "name": "C# / .NET"
+        },
+        {
+          "id": "java",
+          "name": "Java"
+        },
+        {
+          "id": "spring",
+          "name": "Spring"
+        },
+        {
+          "id": "kotlin",
+          "name": "Kotlin"
+        },
+        {
+          "id": "go",
+          "name": "Go"
+        },
+        {
+          "id": "rust",
+          "name": "Rust"
+        },
+        {
+          "id": "python",
+          "name": "Python"
+        },
+        {
+          "id": "nodejs",
+          "name": "Node.js"
+        },
+        {
+          "id": "php",
+          "name": "PHP"
+        }
+      ]
+    },
+    {
+      "id": "frontend",
+      "name": {
+        "pt-BR": "Frontend",
+        "en": "Frontend"
+      },
+      "techs": [
+        {
+          "id": "typescript",
+          "name": "TypeScript"
+        },
+        {
+          "id": "react",
+          "name": "React"
+        },
+        {
+          "id": "nextjs",
+          "name": "Next.js"
+        },
+        {
+          "id": "vue",
+          "name": "Vue"
+        },
+        {
+          "id": "angular",
+          "name": "Angular"
+        },
+        {
+          "id": "svelte",
+          "name": "Svelte"
+        },
+        {
+          "id": "web-platform",
+          "name": "Web Platform (HTML/CSS/Browsers)"
+        }
+      ]
+    },
+    {
+      "id": "mobile",
+      "name": {
+        "pt-BR": "Mobile",
+        "en": "Mobile"
+      },
+      "techs": [
+        {
+          "id": "swift",
+          "name": "Swift / iOS"
+        },
+        {
+          "id": "android",
+          "name": "Android"
+        },
+        {
+          "id": "flutter",
+          "name": "Flutter"
+        },
+        {
+          "id": "react-native",
+          "name": "React Native"
+        }
+      ]
+    },
+    {
+      "id": "database",
+      "name": {
+        "pt-BR": "Banco de dados",
+        "en": "Databases"
+      },
+      "techs": [
+        {
+          "id": "postgresql",
+          "name": "PostgreSQL"
+        },
+        {
+          "id": "mysql",
+          "name": "MySQL"
+        },
+        {
+          "id": "sqlserver",
+          "name": "SQL Server"
+        },
+        {
+          "id": "mongodb",
+          "name": "MongoDB"
+        },
+        {
+          "id": "redis",
+          "name": "Redis"
+        },
+        {
+          "id": "sqlite",
+          "name": "SQLite"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "name": {
+        "pt-BR": "Dados / Analista",
+        "en": "Data / Analytics"
+      },
+      "techs": [
+        {
+          "id": "pandas",
+          "name": "pandas"
+        },
+        {
+          "id": "dbt",
+          "name": "dbt"
+        },
+        {
+          "id": "spark",
+          "name": "Apache Spark"
+        },
+        {
+          "id": "duckdb",
+          "name": "DuckDB"
+        },
+        {
+          "id": "powerbi",
+          "name": "Power BI"
+        }
+      ]
+    },
+    {
+      "id": "qa",
+      "name": {
+        "pt-BR": "QA / Testes",
+        "en": "QA / Testing"
+      },
+      "techs": [
+        {
+          "id": "playwright",
+          "name": "Playwright"
+        },
+        {
+          "id": "cypress",
+          "name": "Cypress"
+        },
+        {
+          "id": "selenium",
+          "name": "Selenium"
+        },
+        {
+          "id": "jest-vitest",
+          "name": "Jest / Vitest"
+        },
+        {
+          "id": "k6",
+          "name": "k6"
+        }
+      ]
+    },
+    {
+      "id": "ai",
+      "name": {
+        "pt-BR": "IA / ML",
+        "en": "AI / ML"
+      },
+      "techs": [
+        {
+          "id": "llms",
+          "name": "LLMs & model releases"
+        },
+        {
+          "id": "agents",
+          "name": "Agents & tool use"
+        },
+        {
+          "id": "langchain",
+          "name": "LangChain / LangGraph"
+        },
+        {
+          "id": "huggingface",
+          "name": "Hugging Face"
+        },
+        {
+          "id": "pytorch",
+          "name": "PyTorch"
+        },
+        {
+          "id": "ollama",
+          "name": "Ollama / local models"
+        },
+        {
+          "id": "rag",
+          "name": "RAG & vector search"
+        }
+      ]
+    },
+    {
+      "id": "devops",
+      "name": {
+        "pt-BR": "DevOps / Cloud",
+        "en": "DevOps / Cloud"
+      },
+      "techs": [
+        {
+          "id": "docker",
+          "name": "Docker"
+        },
+        {
+          "id": "kubernetes",
+          "name": "Kubernetes"
+        },
+        {
+          "id": "terraform",
+          "name": "Terraform"
+        },
+        {
+          "id": "aws",
+          "name": "AWS"
+        },
+        {
+          "id": "azure",
+          "name": "Azure"
+        },
+        {
+          "id": "gcp",
+          "name": "Google Cloud"
+        },
+        {
+          "id": "github-actions",
+          "name": "GitHub / Actions"
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "name": {
+        "pt-BR": "Segurança",
+        "en": "Security"
+      },
+      "techs": [
+        {
+          "id": "appsec",
+          "name": "AppSec / OWASP"
+        },
+        {
+          "id": "supply-chain",
+          "name": "Supply chain"
+        },
+        {
+          "id": "cve",
+          "name": "CVEs & advisories"
+        },
+        {
+          "id": "ai-security",
+          "name": "AI Security"
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "demo-0",
+      "url": "https://github.com/",
+      "source": ".NET Blog",
+      "ageHours": 3,
+      "area": "backend",
+      "techs": [
+        "dotnet"
+      ],
+      "kind": "release",
+      "importance": 5,
+      "title": {
+        "pt-BR": "Exemplo: nova versão do .NET com melhorias no GC",
+        "en": "Sample: new .NET version with GC improvements"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração. Mostra como um lançamento importante aparece: resumo curto do que mudou e por que importa para quem usa C#.",
+        "en": "Demo item. Shows how a major release looks: a short summary of what changed and why it matters for C# developers."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-1",
+      "url": "https://github.com/",
+      "source": "Spring Blog",
+      "ageHours": 6,
+      "area": "backend",
+      "techs": [
+        "java",
+        "spring"
+      ],
+      "kind": "feature",
+      "importance": 3,
+      "title": {
+        "pt-BR": "Exemplo: Spring adiciona suporte nativo a virtual threads",
+        "en": "Sample: Spring adds native virtual-thread support"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de um novo recurso relevante para backends Java.",
+        "en": "Demo item for a new feature relevant to Java backends."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-2",
+      "url": "https://github.com/",
+      "source": "Python Insider",
+      "ageHours": 9,
+      "area": "backend",
+      "techs": [
+        "python"
+      ],
+      "kind": "security",
+      "importance": 5,
+      "title": {
+        "pt-BR": "Exemplo: correção de segurança no interpretador Python",
+        "en": "Sample: security fix in the Python interpreter"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de um aviso de segurança — aparece em vermelho e sobe no ranking.",
+        "en": "Demo item for a security advisory — shown in red and ranked higher."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-3",
+      "url": "https://github.com/",
+      "source": "TypeScript Blog",
+      "ageHours": 5,
+      "area": "frontend",
+      "techs": [
+        "typescript"
+      ],
+      "kind": "release",
+      "importance": 4,
+      "title": {
+        "pt-BR": "Exemplo: TypeScript beta com checagem mais rápida",
+        "en": "Sample: TypeScript beta with faster type-checking"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de uma versão beta com ganhos de performance no compilador.",
+        "en": "Demo item for a beta release with compiler performance gains."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-4",
+      "url": "https://github.com/",
+      "source": "Next.js Blog",
+      "ageHours": 20,
+      "area": "frontend",
+      "techs": [
+        "react",
+        "nextjs"
+      ],
+      "kind": "deprecation",
+      "importance": 4,
+      "title": {
+        "pt-BR": "Exemplo: API antiga de rotas será removida",
+        "en": "Sample: legacy routing API will be removed"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de uma mudança que quebra compatibilidade, com prazo de migração.",
+        "en": "Demo item for a breaking change with a migration deadline."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-5",
+      "url": "https://github.com/",
+      "source": "Chrome for Developers",
+      "ageHours": 30,
+      "area": "frontend",
+      "techs": [
+        "web-platform"
+      ],
+      "kind": "feature",
+      "importance": 3,
+      "title": {
+        "pt-BR": "Exemplo: novo recurso de CSS chega aos navegadores",
+        "en": "Sample: new CSS feature ships in browsers"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de um recurso da plataforma web agora disponível.",
+        "en": "Demo item for a web platform feature now available."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-6",
+      "url": "https://github.com/",
+      "source": "PostgreSQL News",
+      "ageHours": 11,
+      "area": "database",
+      "techs": [
+        "postgresql"
+      ],
+      "kind": "release",
+      "importance": 4,
+      "title": {
+        "pt-BR": "Exemplo: versão de manutenção do PostgreSQL",
+        "en": "Sample: PostgreSQL maintenance release"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de uma atualização com correções de bugs e melhorias de replicação.",
+        "en": "Demo item for an update with bug fixes and replication improvements."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-7",
+      "url": "https://github.com/",
+      "source": "Redis releases",
+      "ageHours": 50,
+      "area": "database",
+      "techs": [
+        "redis"
+      ],
+      "kind": "news",
+      "importance": 2,
+      "title": {
+        "pt-BR": "Exemplo: Redis publica notas de versão",
+        "en": "Sample: Redis publishes release notes"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de baixa importância.",
+        "en": "Demo item with low importance."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-8",
+      "url": "https://github.com/",
+      "source": "dbt-core releases",
+      "ageHours": 26,
+      "area": "data",
+      "techs": [
+        "dbt",
+        "duckdb"
+      ],
+      "kind": "feature",
+      "importance": 3,
+      "title": {
+        "pt-BR": "Exemplo: dbt melhora integração com DuckDB",
+        "en": "Sample: dbt improves DuckDB integration"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração para a área de dados/analista.",
+        "en": "Demo item for the data/analyst area."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-9",
+      "url": "https://github.com/",
+      "source": "Playwright releases",
+      "ageHours": 14,
+      "area": "qa",
+      "techs": [
+        "playwright"
+      ],
+      "kind": "release",
+      "importance": 3,
+      "title": {
+        "pt-BR": "Exemplo: Playwright traz novo modo de depuração",
+        "en": "Sample: Playwright ships a new debug mode"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração para QA: novidade em testes end-to-end.",
+        "en": "Demo item for QA: news in end-to-end testing."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-10",
+      "url": "https://github.com/",
+      "source": "Hugging Face Blog",
+      "ageHours": 2,
+      "area": "ai",
+      "techs": [
+        "llms",
+        "agents"
+      ],
+      "kind": "release",
+      "importance": 5,
+      "title": {
+        "pt-BR": "Exemplo: novo modelo aberto com suporte a tool use",
+        "en": "Sample: new open model with tool-use support"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração para IA: lançamento de modelo com chamadas de ferramentas.",
+        "en": "Demo item for AI: a model release with tool calling."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-11",
+      "url": "https://github.com/",
+      "source": "LangChain releases",
+      "ageHours": 40,
+      "area": "ai",
+      "techs": [
+        "rag",
+        "langchain"
+      ],
+      "kind": "guide",
+      "importance": 3,
+      "title": {
+        "pt-BR": "Exemplo: guia de avaliação para pipelines RAG",
+        "en": "Sample: evaluation guide for RAG pipelines"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de um guia prático.",
+        "en": "Demo item for a hands-on guide."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-12",
+      "url": "https://github.com/",
+      "source": "Kubernetes Blog",
+      "ageHours": 60,
+      "area": "devops",
+      "techs": [
+        "kubernetes"
+      ],
+      "kind": "deprecation",
+      "importance": 4,
+      "title": {
+        "pt-BR": "Exemplo: API do Kubernetes entra em descontinuação",
+        "en": "Sample: Kubernetes API enters deprecation"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de uma API marcada para remoção.",
+        "en": "Demo item for an API scheduled for removal."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-13",
+      "url": "https://github.com/",
+      "source": "GitHub Changelog",
+      "ageHours": 8,
+      "area": "devops",
+      "techs": [
+        "github-actions"
+      ],
+      "kind": "feature",
+      "importance": 3,
+      "title": {
+        "pt-BR": "Exemplo: GitHub Actions ganha novo tipo de runner",
+        "en": "Sample: GitHub Actions gets a new runner type"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de DevOps/CI.",
+        "en": "Demo item for DevOps/CI."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-14",
+      "url": "https://github.com/",
+      "source": "GitHub Security Blog",
+      "ageHours": 18,
+      "area": "security",
+      "techs": [
+        "supply-chain",
+        "appsec"
+      ],
+      "kind": "security",
+      "importance": 4,
+      "title": {
+        "pt-BR": "Exemplo: alerta sobre pacotes maliciosos no npm",
+        "en": "Sample: alert about malicious npm packages"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração de segurança de supply chain.",
+        "en": "Demo item for supply-chain security."
+      },
+      "aiGenerated": true
+    },
+    {
+      "id": "demo-15",
+      "url": "https://github.com/",
+      "source": "Flutter releases",
+      "ageHours": 70,
+      "area": "mobile",
+      "techs": [
+        "flutter"
+      ],
+      "kind": "release",
+      "importance": 3,
+      "title": {
+        "pt-BR": "Exemplo: Flutter estável com melhorias de renderização",
+        "en": "Sample: Flutter stable with rendering improvements"
+      },
+      "summary": {
+        "pt-BR": "Item de demonstração para mobile.",
+        "en": "Demo item for mobile."
+      },
+      "aiGenerated": true
+    }
+  ]
+}

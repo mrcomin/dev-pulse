@@ -1,0 +1,48 @@
+# Security
+
+DevPulse is a small, public, read-only site. Even so, it is built as if someone will try to break it. This page lists what could go wrong and what stops it.
+
+## Reporting a vulnerability
+
+Please use **GitHub → Security → Report a vulnerability** (private vulnerability reporting) instead of opening a public issue.
+
+## What an attacker can touch
+
+| Surface | Who can reach it |
+|---|---|
+| `GET /api/items`, `/api/taxonomy`, `/api/health` | Anyone |
+| `/api/admin/*` (manual runs, eval endpoint, detailed health) | Holder of `ADMIN_TOKEN` |
+| Feed content (RSS/Atom) | Whoever controls, or compromises, one of the ~47 sources |
+| LLM output | Indirectly, anyone who can put text in a feed (prompt injection) |
+| Browser storage (preferences) | The user themselves |
+
+## Threats and controls
+
+| Threat | Control | Where |
+|---|---|---|
+| **SQL injection** through filters | Every query is parameterized. `areas` and `techs` must exist in the taxonomy; `days` and `limit` must be one of a few fixed values. | `src/api.ts` → `parseItemsQuery` |
+| **Brute-forcing / timing the admin token** | Token compared in constant time. The admin API **fails closed** when the secret is missing or shorter than 32 characters. | `src/api.ts` → `isAdmin` |
+| **Flooding the public API** to burn the free D1 quota | `/api/items` responses are cached at the edge for 5 minutes under a normalized key, so repeated requests never reach the database. You can also add a Cloudflare rate-limiting rule (free on all plans) for `/api/*`. | `src/api.ts` → `cachedItems` |
+| **Information leakage** | The public health endpoint only returns whether the last run worked. Error messages and feed failures are admin-only. Unexpected errors return a generic 500. | `src/api.ts`, `src/index.ts` |
+| **Malicious or compromised feed**: huge response | Responses are read with a 2 MB cap (header and stream) and a 10 s timeout. | `src/feeds.ts` → `readLimited` |
+| **XML entity expansion ("billion laughs")** | The DOCTYPE and its entity declarations are stripped before parsing. Only standard entities are decoded. | `src/feeds.ts` → `stripDoctype` |
+| **`javascript:` / `data:` links in feeds** | Entries whose link isn't `http(s)` are dropped. The frontend checks the scheme again before rendering a link. | `src/feeds.ts`, `web/js/app.js` |
+| **Prompt injection** ("ignore previous instructions…") | Feed text is delimited and declared as data in the system prompt. Output must match a closed schema (area, techs, kind, importance), and anything outside the taxonomy is rejected. One eval case is an injection attempt. | `src/enrich.ts`, `evals/golden.jsonl` |
+| **Injected phishing text in summaries** | Model output is sanitized: links, HTML, control and bidi characters are removed. The only link a card shows is the original feed URL, never one written by the model. | `src/enrich.ts` → `cleanText` |
+| **Stored XSS** | The frontend only writes data with `textContent`. The single `innerHTML` is static SVG markup. A strict CSP (`script-src 'self'`, no inline scripts) is a second layer. | `web/js/app.js`, `web/_headers` |
+| **Clickjacking, MIME sniffing, downgrade** | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, HSTS, COOP/CORP, a restrictive `Permissions-Policy`. | `web/_headers`, `src/api.ts` |
+| **Tampered browser storage** | Stored preferences are re-validated on load (known values only, size-limited). | `web/js/app.js` |
+| **Vulnerable dependencies** | `npm audit --audit-level=high` runs in CI. Dependabot opens weekly update PRs for npm and GitHub Actions. | `.github/` |
+| **Leaked secrets** | Secrets live only in Cloudflare (`wrangler secret put`). `.dev.vars` is git-ignored. No keys are needed for the default LLM. | `.gitignore` |
+| **Over-privileged CI** | The workflow token is read-only and credentials are not persisted after checkout. | `.github/workflows/ci.yml` |
+
+All of the above is covered by tests in `test/security.test.ts`.
+
+## Recommended repository settings
+
+These are toggled in GitHub settings, not in code:
+
+- **Secret scanning and push protection** (Settings → Code security)
+- **Private vulnerability reporting** (Settings → Code security)
+- **Dependabot alerts** (Settings → Code security)
+- **Branch protection on `main`**: require the `ci` check, and block force-pushes

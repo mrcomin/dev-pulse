@@ -1,0 +1,32 @@
+{
+  "name": "dev-pulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Daily AI agent that tracks what's new in backend, frontend, databases, data, QA, AI, DevOps and security \u2014 with a bilingual (PT-BR/EN) personalized feed.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply dev-pulse --local",
+    "db:migrate:remote": "wrangler d1 migrations apply dev-pulse --remote",
+    "demo:data": "tsx scripts/make-demo.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run",
+    "eval": "tsx evals/run-evals.ts"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

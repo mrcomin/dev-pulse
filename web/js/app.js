@@ -1,0 +1,428 @@
+import { AREA_ICONS, LANGS, STRINGS } from "./i18n.js";
+import { applyView, countByArea, groupByDay, highlights } from "./rank.js";
+
+// ---------- storage (best effort: the page still works if storage is blocked) ----------
+const store = {
+  get(key, fallback) {
+    try {
+      const v = localStorage.getItem(`devpulse:${key}`);
+      return v == null ? fallback : JSON.parse(v);
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(`devpulse:${key}`, JSON.stringify(value));
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
+// ---------- state ----------
+/** Stored values are user-editable: accept only known values. */
+function sanitizeView(v) {
+  const kinds = Object.keys(STRINGS.en.kinds);
+  return {
+    mode: v?.mode === "foryou" ? "foryou" : "home",
+    kind: kinds.includes(v?.kind) ? v.kind : "any",
+    onlyFav: v?.onlyFav === true,
+    days: [1, 7, 30].includes(v?.days) ? v.days : 7,
+  };
+}
+function sanitizePrefs(p) {
+  if (!p || !Array.isArray(p.areas) || !Array.isArray(p.favTechs)) return null;
+  const str = (x) => typeof x === "string" && /^[a-z0-9-]{1,40}$/.test(x);
+  return { areas: p.areas.filter(str).slice(0, 50), favTechs: p.favTechs.filter(str).slice(0, 100) };
+}
+
+const browserLang = (navigator.language || "").toLowerCase().startsWith("pt") ? "pt-BR" : "en";
+const THEMES = ["system", "light", "dark"];
+const state = {
+  lang: LANGS.includes(store.get("lang")) ? store.get("lang") : browserLang,
+  theme: THEMES.includes(store.get("theme")) ? store.get("theme") : "system",
+  prefs: sanitizePrefs(store.get("prefs", null)), // { areas: string[], favTechs: string[] } — null until the user sets it up
+  view: sanitizeView(store.get("view", {})),
+  homeArea: "all",
+  areas: [],
+  items: [],
+  demo: new URLSearchParams(location.search).has("demo"),
+  status: "loading", // loading | ready | error
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const t = () => STRINGS[state.lang];
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((c) => c != null && c !== false));
+  return node;
+};
+
+function persist() {
+  store.set("lang", state.lang);
+  store.set("theme", state.theme);
+  store.set("prefs", state.prefs);
+  store.set("view", { mode: state.view.mode, kind: state.view.kind, onlyFav: state.view.onlyFav, days: state.view.days });
+}
+
+// ---------- data ----------
+async function loadData() {
+  state.status = "loading";
+  render();
+  try {
+    if (state.demo) throw new Error("demo");
+    const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+    const [tax, items] = await Promise.all([get("/api/taxonomy"), get(`/api/items?days=${state.view.days}&limit=300`)]);
+    state.areas = tax.areas;
+    state.items = items.items;
+  } catch {
+    // No backend reachable (or ?demo): sample data so the UI can still be explored.
+    try {
+      const demo = await fetch("/demo-data.json").then((r) => r.json());
+      const now = Date.now();
+      state.demo = true;
+      state.areas = demo.areas;
+      state.items = demo.items
+        .filter((i) => i.ageHours <= state.view.days * 24)
+        .map((i) => ({ ...i, publishedAt: new Date(now - i.ageHours * 3_600_000).toISOString() }));
+    } catch {
+      state.status = "error";
+      return render();
+    }
+  }
+  state.status = "ready";
+  render();
+}
+
+// ---------- formatting ----------
+const area = (id) => state.areas.find((a) => a.id === id);
+const areaName = (id) => area(id)?.name[state.lang] ?? id;
+const techName = (id) => {
+  for (const a of state.areas) {
+    const tech = a.techs.find((x) => x.id === id);
+    if (tech) return tech.name;
+  }
+  return id;
+};
+const safeHref = (url) => (/^https?:\/\//i.test(url) ? url : "#");
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function dayLabel(key) {
+  const today = new Date();
+  const y = new Date(today);
+  y.setDate(today.getDate() - 1);
+  if (key === dayKey(today)) return t().today;
+  if (key === dayKey(y)) return t().yesterday;
+  const [yy, mm, dd] = key.split("-").map(Number);
+  const label = new Date(yy, mm - 1, dd).toLocaleDateString(state.lang, { weekday: "long", day: "numeric", month: "long" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function ago(iso) {
+  const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  const a = t().ago;
+  if (mins < 2) return a.now;
+  if (mins < 60) return a.m(mins);
+  if (mins < 60 * 24) return a.h(Math.round(mins / 60));
+  return a.d(Math.round(mins / 1440));
+}
+
+// ---------- components ----------
+function card(item, { featured = false } = {}) {
+  const node = $("#card-tpl").content.firstElementChild.cloneNode(true);
+  node.dataset.area = item.area;
+  node.dataset.kind = item.kind;
+  if (featured) node.classList.add("featured");
+
+  $(".area-icon", node).textContent = AREA_ICONS[item.area] ?? "•";
+  $(".area-name", node).textContent = areaName(item.area);
+  $(".kind", node).textContent = t().kinds[item.kind] ?? item.kind;
+  const imp = $(".badge-imp", node);
+  if (item.importance >= 4) imp.textContent = `🔥 ${t().important}`;
+  else imp.remove();
+
+  const title = $("h3 a", node);
+  title.textContent = item.title[state.lang] || item.title.en;
+  title.href = safeHref(item.url);
+
+  const summary = $(".summary", node);
+  summary.textContent = item.summary[state.lang] || item.summary.en;
+  if (!item.aiGenerated) summary.append(el("em", { className: "fallback", textContent: ` (${t().fallbackNote})` }));
+
+  const techs = $(".techs", node);
+  for (const id of item.techs) {
+    const fav = state.prefs?.favTechs.includes(id);
+    techs.append(el("li", { className: fav ? "fav" : "", textContent: `${fav ? "★ " : ""}${techName(id)}` }));
+  }
+  if (!item.techs.length) techs.remove();
+
+  $(".source", node).textContent = item.source;
+  const time = $("time", node);
+  time.dateTime = item.publishedAt;
+  time.textContent = ago(item.publishedAt);
+  time.title = new Date(item.publishedAt).toLocaleString(state.lang);
+
+  const read = $(".read", node);
+  read.textContent = `${t().readMore} ↗`;
+  read.href = safeHref(item.url);
+  return node;
+}
+
+const grid = (items, opts) => el("div", { className: opts?.featured ? "grid grid-featured" : "grid" }, ...items.map((i) => card(i, opts)));
+
+function sectionHead(text, count, extra) {
+  return el("div", { className: "section-head" }, el("h2", { textContent: text }), count != null ? el("span", { className: "count", textContent: t().items(count) }) : null, extra);
+}
+
+function messageBox(text, cls = "") {
+  return el("div", { className: `message ${cls}` }, el("p", { textContent: text }));
+}
+
+function dayGroups(items) {
+  const frag = document.createDocumentFragment();
+  for (const [key, list] of groupByDay(items)) {
+    frag.append(el("h3", { className: "day" }, el("span", { textContent: dayLabel(key) }), el("small", { textContent: t().items(list.length) })), grid(list));
+  }
+  return frag;
+}
+
+// ---------- views ----------
+function renderHome(root) {
+  const items = [...state.items].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  const counts = countByArea(items);
+  const activeAreas = state.areas.filter((a) => counts[a.id]);
+
+  root.append(
+    el("section", { className: "hero" },
+      el("h1", { textContent: t().heroTitle(items.length, activeAreas.length) }),
+      el("p", { textContent: t().heroSub(state.view.days) }),
+    ),
+  );
+
+  // Area chips: "All" is the default — the home page is unfiltered unless you tap one.
+  const chips = el("div", { className: "chips", role: "toolbar" });
+  const chip = (id, label, n, icon) => {
+    const b = el("button", { type: "button", className: "chip" }, icon ? el("span", { textContent: icon, ariaHidden: "true" }) : null, el("span", { textContent: label }), el("b", { textContent: String(n) }));
+    b.dataset.area = id;
+    b.setAttribute("aria-pressed", String(state.homeArea === id));
+    b.addEventListener("click", () => {
+      state.homeArea = id;
+      render();
+    });
+    return b;
+  };
+  chips.append(chip("all", t().allAreas, items.length));
+  activeAreas.forEach((a) => chips.append(chip(a.id, a.name[state.lang], counts[a.id], AREA_ICONS[a.id])));
+  root.append(chips);
+  requestAnimationFrame(() => chips.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }));
+
+  if (!items.length) return root.append(messageBox(t().empty));
+
+  if (state.homeArea === "all") {
+    const top = highlights(items, 3);
+    if (top.length) {
+      root.append(sectionHead(t().highlights), grid(top, { featured: true }));
+    }
+    const topIds = new Set(top.map((i) => i.id));
+    root.append(sectionHead(t().latest, items.length), dayGroups(items.filter((i) => !topIds.has(i.id))));
+  } else {
+    const list = items.filter((i) => i.area === state.homeArea);
+    root.append(sectionHead(`${AREA_ICONS[state.homeArea] ?? ""} ${areaName(state.homeArea)}`, list.length), dayGroups(list));
+  }
+}
+
+function renderForYou(root) {
+  if (!state.prefs) {
+    root.append(
+      el("section", { className: "setup" },
+        el("div", { className: "setup-icons", ariaHidden: "true", textContent: Object.values(AREA_ICONS).join(" ") }),
+        el("h1", { textContent: t().setupTitle }),
+        el("p", { textContent: t().setupText }),
+        Object.assign(el("button", { type: "button", className: "btn-primary", textContent: t().setupCta }), { onclick: openPrefs }),
+      ),
+    );
+    return;
+  }
+
+  const editBtn = el("button", { type: "button", className: "ghost-btn", textContent: `✎ ${t().edit}` });
+  editBtn.addEventListener("click", openPrefs);
+  const picked = el("div", { className: "picked" },
+    ...state.prefs.areas.map((id) => el("span", { className: "pill", textContent: `${AREA_ICONS[id] ?? ""} ${areaName(id)}` })),
+    ...state.prefs.favTechs.map((id) => el("span", { className: "pill fav", textContent: `★ ${techName(id)}` })),
+    editBtn,
+  );
+
+  const kind = el("select", { className: "select", ariaLabel: "Type" }, new Option(t().kindAny, "any"), ...Object.entries(t().kinds).map(([id, label]) => new Option(label, id)));
+  kind.value = state.view.kind;
+  kind.addEventListener("change", () => {
+    state.view.kind = kind.value;
+    persist();
+    render();
+  });
+  const fav = el("input", { type: "checkbox", checked: state.view.onlyFav });
+  fav.addEventListener("change", () => {
+    state.view.onlyFav = fav.checked;
+    persist();
+    render();
+  });
+
+  root.append(
+    el("section", { className: "hero hero-small" }, el("h1", { textContent: t().forYouTitle }), el("p", { textContent: t().forYouSub }), picked),
+    el("div", { className: "filters" }, el("label", { className: "switch" }, fav, el("span", { className: "track", ariaHidden: "true" }), el("span", { textContent: t().onlyFav })), kind),
+  );
+
+  if (!state.prefs.areas.length) return root.append(messageBox(t().emptyPrefs));
+  const list = applyView(state.items, state.prefs, state.view);
+  if (!list.length) return root.append(messageBox(t().empty));
+  root.append(sectionHead(t().forYou, list.length), grid(list));
+}
+
+function renderPrefs() {
+  const box = $("#prefs-areas");
+  box.replaceChildren();
+  const prefs = state.prefs ?? { areas: [], favTechs: [] };
+  for (const a of state.areas) {
+    const on = prefs.areas.includes(a.id);
+    const favs = a.techs.filter((x) => prefs.favTechs.includes(x.id)).length;
+
+    const cb = el("input", { type: "checkbox", checked: on, className: "sr-only" });
+    cb.addEventListener("change", () => {
+      ensurePrefs();
+      state.prefs.areas = cb.checked ? [...state.prefs.areas, a.id] : state.prefs.areas.filter((x) => x !== a.id);
+      persist();
+      render();
+    });
+    const head = el("label", { className: "pref-head" },
+      cb,
+      el("span", { className: "pref-icon", textContent: AREA_ICONS[a.id], ariaHidden: "true" }),
+      el("span", { className: "pref-name", textContent: a.name[state.lang] }),
+      el("small", { textContent: t().favCount(favs) }),
+      el("span", { className: "track", ariaHidden: "true" }),
+    );
+
+    const techs = el("div", { className: "pref-techs" });
+    for (const tech of a.techs) {
+      const isFav = prefs.favTechs.includes(tech.id);
+      const b = el("button", { type: "button", className: `tech-chip${isFav ? " fav" : ""}`, disabled: !on, textContent: `${isFav ? "★" : "☆"} ${tech.name}` });
+      b.setAttribute("aria-pressed", String(isFav));
+      b.addEventListener("click", () => {
+        ensurePrefs();
+        state.prefs.favTechs = isFav ? state.prefs.favTechs.filter((x) => x !== tech.id) : [...state.prefs.favTechs, tech.id];
+        persist();
+        render();
+      });
+      techs.append(b);
+    }
+    const section = el("section", { className: `pref-area${on ? " on" : ""}` }, head, techs);
+    section.dataset.area = a.id;
+    box.append(section);
+  }
+}
+
+// ---------- chrome ----------
+function applyTheme() {
+  const root = document.documentElement;
+  if (state.theme === "system") delete root.dataset.theme;
+  else root.dataset.theme = state.theme;
+  const icons = {
+    system: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" class="fill"/></svg>',
+    light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    dark: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+  };
+  const btn = $("#theme-btn");
+  btn.innerHTML = icons[state.theme]; // static markup, no user data
+  const label = `${t().themeLabel}: ${t().themes[state.theme]}`;
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+}
+
+function renderChrome() {
+  document.documentElement.lang = state.lang;
+  document.querySelectorAll("[data-i18n]").forEach((node) => {
+    const v = t()[node.dataset.i18n];
+    if (typeof v === "string") node.textContent = v;
+  });
+  document.querySelectorAll(".lang-switch button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.lang === state.lang)));
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === state.view.mode)));
+  const days = $("#days");
+  days.replaceChildren(new Option(t().days1, "1"), new Option(t().days7, "7"), new Option(t().days30, "30"));
+  days.value = String(state.view.days);
+  $("#demo-banner").hidden = !state.demo;
+  $("#open-prefs").title = t().preferences;
+  applyTheme();
+}
+
+function render() {
+  renderChrome();
+  const root = $("#view");
+  root.replaceChildren();
+  root.dataset.mode = state.view.mode;
+  if (state.status === "loading") root.append(messageBox(t().loading, "loading"));
+  else if (state.status === "error") root.append(messageBox(t().error));
+  else if (state.view.mode === "foryou") renderForYou(root);
+  else renderHome(root);
+  renderPrefs();
+}
+
+function ensurePrefs() {
+  if (!state.prefs) state.prefs = { areas: [], favTechs: [] };
+}
+
+function openPrefs() {
+  const d = $("#prefs");
+  if (!d.open) d.showModal();
+}
+
+// ---------- events ----------
+document.querySelectorAll(".lang-switch button").forEach((b) =>
+  b.addEventListener("click", () => {
+    state.lang = b.dataset.lang;
+    persist();
+    render();
+  }),
+);
+document.querySelectorAll(".tabs button").forEach((b) =>
+  b.addEventListener("click", () => {
+    state.view.mode = b.dataset.mode;
+    persist();
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }),
+);
+$("#theme-btn").addEventListener("click", () => {
+  state.theme = THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length];
+  persist();
+  applyTheme();
+});
+$("#days").addEventListener("change", (e) => {
+  state.view.days = Number(e.target.value);
+  persist();
+  loadData();
+});
+$("#open-prefs").addEventListener("click", openPrefs);
+$("#prefs-all").addEventListener("click", () => {
+  ensurePrefs();
+  state.prefs.areas = state.areas.map((a) => a.id);
+  persist();
+  render();
+});
+$("#prefs-clear").addEventListener("click", () => {
+  state.prefs = { areas: [], favTechs: [] };
+  persist();
+  render();
+});
+$("#prefs").addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
+});
+$("#prefs").addEventListener("close", (e) => {
+  // After "Save", jump to the personalized feed; closing by the backdrop just closes.
+  if (e.currentTarget.returnValue === "done" && state.prefs) {
+    e.currentTarget.returnValue = "";
+    state.view.mode = "foryou";
+    persist();
+    render();
+  }
+});
+
+loadData();

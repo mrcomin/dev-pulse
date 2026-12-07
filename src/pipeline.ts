@@ -1,0 +1,199 @@
+import { canonicalUrl, itemId, parseFeed, readLimited } from "./feeds";
+import { enrichItem, PROMPT_VERSION } from "./enrich";
+import { createLlm, type LlmEnv } from "./llm";
+import { sourcesForSlice, type Source } from "./sources";
+
+export interface Env extends LlmEnv {
+  DB: D1Database;
+  ASSETS: Fetcher;
+  ADMIN_TOKEN?: string;
+  ENRICH_BATCH_SIZE?: string;
+  MAX_ITEM_AGE_DAYS?: string;
+  MAX_ITEMS_PER_FEED?: string;
+}
+
+export const INGEST_SLICES = 3;
+const USER_AGENT = "DevPulse/0.1 (+https://github.com/; daily tech digest bot)";
+
+export interface StepReport {
+  step: string;
+  feedsOk: number;
+  feedsFailed: number;
+  itemsNew: number;
+  itemsEnriched: number;
+  itemsFallback: number;
+  itemsSkipped: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+const num = (v: string | undefined, d: number) => (v && !Number.isNaN(Number(v)) ? Number(v) : d);
+
+/** Fetches one feed and stores the new, recent entries as `pending`. Returns how many were new. */
+async function ingestSource(env: Env, source: Source, now: Date): Promise<number> {
+  const maxAgeMs = num(env.MAX_ITEM_AGE_DAYS, 4) * 86_400_000;
+  const maxPerFeed = num(env.MAX_ITEMS_PER_FEED, 5);
+  const runAt = now.toISOString();
+
+  try {
+    const res = await fetch(source.url, {
+      headers: { "user-agent": USER_AGENT, accept: "application/rss+xml, application/atom+xml, application/xml, text/xml" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const entries = parseFeed(await readLimited(res));
+
+    const fresh = entries
+      .filter((e) => !e.publishedAt || now.getTime() - Date.parse(e.publishedAt) <= maxAgeMs)
+      .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
+      .slice(0, maxPerFeed);
+
+    let inserted = 0;
+    if (fresh.length) {
+      const stmts = await Promise.all(
+        fresh.map(async (e) =>
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO items
+               (id, url, source_id, source_name, title_raw, snippet_raw, hint_area, hint_techs, published_at, fetched_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(
+            await itemId(e.url),
+            canonicalUrl(e.url),
+            source.id,
+            source.name,
+            e.title,
+            e.snippet,
+            source.area,
+            JSON.stringify(source.techs),
+            e.publishedAt ?? runAt,
+            runAt,
+          ),
+        ),
+      );
+      const results = await env.DB.batch(stmts);
+      inserted = results.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
+    }
+
+    await env.DB.prepare(
+      `INSERT INTO feed_health (source_id, last_run_at, last_ok_at, last_status, last_error, entries_seen)
+       VALUES (?, ?, ?, 'ok', NULL, ?)
+       ON CONFLICT(source_id) DO UPDATE SET last_run_at=excluded.last_run_at, last_ok_at=excluded.last_ok_at,
+         last_status='ok', last_error=NULL, entries_seen=excluded.entries_seen`,
+    ).bind(source.id, runAt, runAt, entries.length).run();
+
+    return inserted;
+  } catch (e) {
+    const msg = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+    await env.DB.prepare(
+      `INSERT INTO feed_health (source_id, last_run_at, last_status, last_error)
+       VALUES (?, ?, 'error', ?)
+       ON CONFLICT(source_id) DO UPDATE SET last_run_at=excluded.last_run_at, last_status='error', last_error=excluded.last_error`,
+    ).bind(source.id, runAt, msg).run();
+    throw e;
+  }
+}
+
+interface PendingRow {
+  id: string;
+  url: string;
+  source_name: string;
+  title_raw: string;
+  snippet_raw: string;
+  hint_area: string;
+  hint_techs: string;
+}
+
+/** Sends up to `limit` pending items through the LLM and stores the structured result. */
+async function enrichPending(env: Env, limit: number, report: StepReport) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, url, source_name, title_raw, snippet_raw, hint_area, hint_techs
+       FROM items WHERE status = 'pending' AND attempts < 3
+      ORDER BY published_at DESC LIMIT ?`,
+  ).bind(limit).all<PendingRow>();
+
+  if (!results.length) return;
+  const llm = createLlm(env);
+
+  // Sequential on purpose: free tiers rate-limit, and a run only handles ~20 items.
+  for (const row of results) {
+    const out = await enrichItem(llm, {
+      title: row.title_raw,
+      snippet: row.snippet_raw,
+      url: row.url,
+      sourceName: row.source_name,
+      hintArea: row.hint_area,
+      hintTechs: JSON.parse(row.hint_techs) as string[],
+    });
+    const e = out.enrichment;
+    const status = e.relevant ? "done" : "skipped";
+
+    await env.DB.prepare(
+      `UPDATE items SET status=?, attempts=attempts+1, relevant=?, area=?, techs=?, kind=?, importance=?,
+         title_pt=?, title_en=?, summary_pt=?, summary_en=?, enrich_source=?, model=?, prompt_version=?,
+         input_tokens=?, output_tokens=?, latency_ms=?, error=?, enriched_at=?
+       WHERE id=?`,
+    ).bind(
+      status, e.relevant ? 1 : 0, e.area, JSON.stringify(e.techs), e.kind, e.importance,
+      e.title_pt, e.title_en, e.summary_pt, e.summary_en, out.source, out.model, PROMPT_VERSION,
+      out.inputTokens, out.outputTokens, out.latencyMs, out.error ?? null, new Date().toISOString(), row.id,
+    ).run();
+
+    report.inputTokens += out.inputTokens;
+    report.outputTokens += out.outputTokens;
+    if (status === "skipped") report.itemsSkipped++;
+    else if (out.source === "fallback") report.itemsFallback++;
+    else report.itemsEnriched++;
+  }
+}
+
+/**
+ * One cron step. `slice` = which group of feeds to ingest (or null to only enrich).
+ * Every step is logged in the `runs` table.
+ */
+export async function runStep(env: Env, slice: number | null, label: string): Promise<StepReport> {
+  const now = new Date();
+  const report: StepReport = {
+    step: label, feedsOk: 0, feedsFailed: 0, itemsNew: 0, itemsEnriched: 0,
+    itemsFallback: 0, itemsSkipped: 0, inputTokens: 0, outputTokens: 0,
+  };
+  const run = await env.DB.prepare(`INSERT INTO runs (started_at, step) VALUES (?, ?) RETURNING id`)
+    .bind(now.toISOString(), label)
+    .first<{ id: number }>();
+
+  let error: string | null = null;
+  try {
+    if (slice !== null) {
+      const results = await Promise.allSettled(
+        sourcesForSlice(slice, INGEST_SLICES).map((s) => ingestSource(env, s, now)),
+      );
+      for (const r of results) {
+        if (r.status === "fulfilled") {
+          report.feedsOk++;
+          report.itemsNew += r.value;
+        } else report.feedsFailed++;
+      }
+    }
+    await enrichPending(env, num(env.ENRICH_BATCH_SIZE, 20), report);
+  } catch (e) {
+    error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+  }
+
+  await env.DB.prepare(
+    `UPDATE runs SET finished_at=?, feeds_ok=?, feeds_failed=?, items_new=?, items_enriched=?, items_fallback=?,
+       items_skipped=?, input_tokens=?, output_tokens=?, error=? WHERE id=?`,
+  ).bind(
+    new Date().toISOString(), report.feedsOk, report.feedsFailed, report.itemsNew, report.itemsEnriched,
+    report.itemsFallback, report.itemsSkipped, report.inputTokens, report.outputTokens, error, run?.id ?? 0,
+  ).run();
+
+  if (error) throw new Error(error);
+  return report;
+}
+
+/** Maps the cron minute (0/10/20/30) to a step: 3 ingest slices, then an enrich-only pass. */
+export function stepForMinute(minute: number): { slice: number | null; label: string } {
+  const index = Math.floor(minute / 10);
+  return index < INGEST_SLICES
+    ? { slice: index, label: `ingest:${index}+enrich` }
+    : { slice: null, label: "enrich" };
+}

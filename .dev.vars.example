@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `wrangler dev` (never commit .dev.vars)
+# At least 32 random characters, or the admin API stays disabled.
+# Generate one: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+ADMIN_TOKEN=
+# Only if LLM_PROVIDER = "openai-compatible":
+# LLM_API_KEY=

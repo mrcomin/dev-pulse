@@ -1,0 +1,196 @@
+import { z } from "zod";
+import { AREAS, AREA_IDS, TECH_IDS } from "./taxonomy";
+import { SOURCES } from "./sources";
+import { enrichItem } from "./enrich";
+import { createLlm } from "./llm";
+import { runStep, type Env } from "./pipeline";
+
+/** Headers sent on every API response. */
+const API_HEADERS: Record<string, string> = {
+  "content-type": "application/json; charset=utf-8",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "cross-origin-resource-policy": "same-origin",
+};
+
+export const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { ...API_HEADERS, "cache-control": "no-store", ...extra } });
+
+/** The admin token must be long and random; anything shorter disables the admin API. */
+export const MIN_ADMIN_TOKEN_LENGTH = 32;
+const MAX_ADMIN_BODY_BYTES = 16 * 1024;
+
+/** Constant-time comparison, so the admin token can't be guessed by timing. */
+export function safeEqual(a: string, b: string): boolean {
+  const ea = new TextEncoder().encode(a);
+  const eb = new TextEncoder().encode(b);
+  let diff = ea.length ^ eb.length;
+  for (let i = 0; i < Math.max(ea.length, eb.length); i++) diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
+  return diff === 0;
+}
+
+export function isAdmin(req: Request, env: Pick<Env, "ADMIN_TOKEN">): boolean {
+  const expected = env.ADMIN_TOKEN ?? "";
+  if (expected.length < MIN_ADMIN_TOKEN_LENGTH) return false; // fail closed on a missing/weak secret
+  const header = req.headers.get("authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  return token.length > 0 && safeEqual(token, expected);
+}
+
+/** Keeps only known ids, de-duplicated and sorted (so equivalent queries share one cache entry). */
+const csv = (v: string | null, allowed: string[]) =>
+  [...new Set((v ?? "").split(",").map((s) => s.trim()).filter((s) => allowed.includes(s)))].sort();
+
+const ALLOWED_DAYS = [1, 7, 30];
+const ALLOWED_LIMITS = [50, 150, 300];
+const pick = (value: string | null, allowed: number[], fallback: number) => {
+  const n = Number(value);
+  return allowed.includes(n) ? n : fallback;
+};
+
+export interface ItemsQuery {
+  areas: string[];
+  techs: string[];
+  days: number;
+  limit: number;
+}
+
+/** Turns any query string into a small, closed set of values. */
+export function parseItemsQuery(url: URL): ItemsQuery {
+  return {
+    areas: csv(url.searchParams.get("areas"), AREA_IDS),
+    techs: csv(url.searchParams.get("techs"), TECH_IDS),
+    days: pick(url.searchParams.get("days"), ALLOWED_DAYS, 7),
+    limit: pick(url.searchParams.get("limit"), ALLOWED_LIMITS, 150),
+  };
+}
+
+interface ItemRow {
+  id: string; url: string; source_name: string; published_at: string; area: string; techs: string;
+  kind: string; importance: number; title_pt: string; title_en: string; summary_pt: string; summary_en: string;
+  enrich_source: string;
+}
+
+async function listItems(q: ItemsQuery, env: Env) {
+  const since = new Date(Date.now() - q.days * 86_400_000).toISOString();
+
+  // Fully parameterized; area/tech values were already checked against the taxonomy.
+  const where = ["status = 'done'", "published_at >= ?"];
+  const params: (string | number)[] = [since];
+  if (q.areas.length) {
+    where.push(`area IN (${q.areas.map(() => "?").join(",")})`);
+    params.push(...q.areas);
+  }
+  if (q.techs.length) {
+    where.push(`EXISTS (SELECT 1 FROM json_each(items.techs) WHERE json_each.value IN (${q.techs.map(() => "?").join(",")}))`);
+    params.push(...q.techs);
+  }
+  params.push(q.limit);
+
+  const { results } = await env.DB.prepare(
+    `SELECT id, url, source_name, published_at, area, techs, kind, importance,
+            title_pt, title_en, summary_pt, summary_en, enrich_source
+       FROM items WHERE ${where.join(" AND ")}
+      ORDER BY published_at DESC LIMIT ?`,
+  ).bind(...params).all<ItemRow>();
+
+  return results.map((r) => ({
+    id: r.id,
+    url: r.url,
+    source: r.source_name,
+    publishedAt: r.published_at,
+    area: r.area,
+    techs: JSON.parse(r.techs || "[]") as string[],
+    kind: r.kind,
+    importance: r.importance,
+    title: { "pt-BR": r.title_pt, en: r.title_en },
+    summary: { "pt-BR": r.summary_pt, en: r.summary_en },
+    aiGenerated: r.enrich_source !== "fallback",
+  }));
+}
+
+/**
+ * /api/items is public, so responses are cached at the edge (Cache API, free):
+ * repeated requests — or a flood of them — are served without touching D1.
+ */
+async function cachedItems(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const q = parseItemsQuery(url);
+  const key = new Request(
+    `${url.origin}/api/items?areas=${q.areas.join(",")}&techs=${q.techs.join(",")}&days=${q.days}&limit=${q.limit}`,
+  );
+  const cache = typeof caches !== "undefined" ? caches.default : undefined;
+  const hit = await cache?.match(key);
+  if (hit) return hit;
+
+  const res = json({ items: await listItems(q, env) }, 200, { "cache-control": "public, max-age=300" });
+  if (cache) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+
+const EvalInput = z.object({
+  title: z.string().min(1).max(300),
+  snippet: z.string().max(2000).default(""),
+  url: z.url({ protocol: /^https?$/ }).default("https://example.com/item"),
+  sourceName: z.string().max(100).default("eval"),
+  hintArea: z.enum(AREA_IDS as [string, ...string[]]).default("backend"),
+  hintTechs: z.array(z.enum(TECH_IDS as [string, ...string[]])).max(6).default([]),
+});
+
+export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+
+  // ---- public, read-only ----
+  if (req.method === "GET" || req.method === "HEAD") {
+    if (path === "/api/taxonomy") return json({ areas: AREAS }, 200, { "cache-control": "public, max-age=3600" });
+    if (path === "/api/items") return cachedItems(url, env, ctx);
+    if (path === "/api/health") {
+      // Public view: only "is it alive". Error details stay behind the admin token.
+      const last = await env.DB.prepare(`SELECT finished_at, error IS NULL AS ok FROM runs ORDER BY id DESC LIMIT 1`)
+        .first<{ finished_at: string | null; ok: number }>();
+      return json({ ok: last ? Boolean(last.ok) : null, lastRunAt: last?.finished_at ?? null });
+    }
+  }
+
+  // ---- admin (Authorization: Bearer <ADMIN_TOKEN>) ----
+  if (path.startsWith("/api/admin/")) {
+    if (!isAdmin(req, env)) return json({ error: "unauthorized" }, 401, { "www-authenticate": "Bearer" });
+
+    if (req.method === "GET" && path === "/api/admin/health") {
+      const runs = await env.DB.prepare(`SELECT * FROM runs ORDER BY id DESC LIMIT 12`).all();
+      const feeds = await env.DB.prepare(`SELECT * FROM feed_health ORDER BY last_status DESC, source_id`).all();
+      const counts = await env.DB.prepare(
+        `SELECT status, enrich_source, COUNT(*) AS n FROM items GROUP BY status, enrich_source`,
+      ).all();
+      return json({ sources: SOURCES.length, runs: runs.results, feeds: feeds.results, items: counts.results });
+    }
+
+    // Manual run of one cron step: POST /api/admin/run?slice=0|1|2  (omit slice = enrich only)
+    if (req.method === "POST" && path === "/api/admin/run") {
+      const s = url.searchParams.get("slice");
+      const slice = s === null ? null : [0, 1, 2].includes(Number(s)) ? Number(s) : 0;
+      return json(await runStep(env, slice, `manual:${slice ?? "enrich"}`));
+    }
+
+    // Used by the eval harness: enrich one item without storing it.
+    if (req.method === "POST" && path === "/api/admin/enrich") {
+      if (Number(req.headers.get("content-length") ?? "0") > MAX_ADMIN_BODY_BYTES) {
+        return json({ error: "payload too large" }, 413);
+      }
+      const raw = await req.text();
+      if (raw.length > MAX_ADMIN_BODY_BYTES) return json({ error: "payload too large" }, 413);
+      let body: unknown = null;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        /* handled below */
+      }
+      const parsed = EvalInput.safeParse(body);
+      if (!parsed.success) return json({ error: z.flattenError(parsed.error) }, 400);
+      return json(await enrichItem(createLlm(env), parsed.data));
+    }
+  }
+
+  return json({ error: "not found" }, 404);
+}

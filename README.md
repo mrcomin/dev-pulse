@@ -1,0 +1,153 @@
+# DevPulse
+
+**A daily AI agent that reads official tech sources and turns them into a personalized, bilingual (PT-BR / EN) feed. It covers backend, frontend, mobile, databases, data, QA, AI, DevOps and security.**
+
+Every morning at 07:00 (São Paulo) the agent checks ~47 official feeds: language blogs, release notes and changelogs. An LLM classifies each new item by area, technology, type and importance, and writes a short summary in Portuguese and in English.
+
+The web page has two views:
+
+- **Home:** the latest news from every area, with no filter. It opens with the day's highlights (the most important item from each area), then lists news by day. Area chips with counts let you narrow it down in one tap.
+- **For you:** only the areas you picked, ranked by importance and by your ★ favorite languages.
+
+You can switch between PT-BR and EN at the top. The theme can be light, dark or automatic (it follows your system).
+
+Everything runs on the **Cloudflare free tier**: Workers, Cron Triggers, D1, Workers AI and static assets. It needs no paid API key.
+
+| Home (dark) | Home (light) |
+|---|---|
+| ![Home dark](docs/screenshot-home-dark.png) | ![Home light](docs/screenshot-home-light.png) |
+
+| For you | Mobile |
+|---|---|
+| ![For you](docs/screenshot-foryou.png) | ![Mobile](docs/screenshot-mobile.png) |
+
+> Screenshots use the built-in demo data (`/?demo=1`).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Cron["Cron Trigger · 07:00–07:30 BRT"]
+    I["Ingest<br/>fetch + parse RSS/Atom<br/>dedup by canonical URL"] --> Q[("D1<br/>items: pending")]
+    Q --> E["Enrich (LLM)<br/>classify + bilingual summary"]
+    E --> V{"Validate<br/>(zod + taxonomy)"}
+    V -- invalid --> R["Self-repair retry"] --> V
+    V -- fails twice --> F["Heuristic fallback"]
+    V -- ok --> D[("D1<br/>items: done / skipped")]
+    F --> D
+  end
+  D --> API["Worker API<br/>/api/items · /api/taxonomy · /api/health"]
+  API --> W["Web page<br/>PT-BR/EN switch · areas · ★ techs · ranking"]
+  G["evals/golden.jsonl"] --> H["Eval harness"] --> API2["/api/admin/enrich"]
+```
+
+The free plan allows 50 subrequests per invocation, so the daily run is a **staged pipeline**. Steps at 07:00, 07:10 and 07:20 each ingest one slice of the feeds and enrich a batch. A last step at 07:30 enriches whatever is still pending. Each step is logged in the `runs` table.
+
+## AI engineering highlights
+
+- **Structured output you can trust.** The model must return JSON that matches a closed taxonomy. The validator (`zod`) fixes small mistakes itself: it drops unknown techs, clamps importance and normalizes casing. It rejects structural errors.
+- **Self-repair, then graceful fallback.** When the output is invalid, the model sees its own answer and the validation error, then gets one more try. If that fails too, a heuristic classifier takes over, so no item is lost. Every item records which path produced it (`llm`, `llm-repaired` or `fallback`).
+- **Prompt-injection hardening.** Feed content is untrusted. It is delimited and declared as data, and the output is schema-constrained. URLs always come from the feed and never from the model. One eval case is an injection attempt.
+- **Evals.** `evals/golden.jsonl` holds 22 labeled cases. The harness (`npm run eval`) reports:
+  - area and kind accuracy
+  - tech recall
+  - relevance-filter accuracy
+  - importance range
+  - bilingual check
+  - first-try JSON validity and fallback rate
+  - latency p50/p95 and tokens
+
+  It writes `evals/report.md`, so you can compare prompts and models over time.
+- **Versioned prompts and model tracking.** Every stored item keeps `prompt_version`, `model`, its tokens and its latency.
+- **Provider-agnostic.** The default is Workers AI (free). Any OpenAI-compatible endpoint also works (Groq, Gemini, OpenRouter, Ollama), with a one-line config change.
+- **Observability.** `/api/admin/health` (token-protected) shows the last runs, per-feed health (broken feeds show up) and item counts by enrichment path. The public `/api/health` only says whether the last run succeeded.
+- **Security by design.** See [SECURITY.md](SECURITY.md) for the threat model and every control. In short:
+  - Untrusted feeds have size limits and entity-expansion protection.
+  - Model output is sanitized, and links never come from the LLM.
+  - SQL is parameterized and every query value is allow-listed.
+  - The public API is edge-cached, so floods don't reach the database.
+  - The admin token is checked in constant time and the admin API fails closed when the token is missing or weak.
+  - The site sends a strict CSP and HSTS.
+  - Dependencies are audited in CI.
+
+## Project layout
+
+```
+src/
+  index.ts       Worker entry: HTTP (API + static) and cron
+  pipeline.ts    staged ingest → enrich, run log, feed health
+  feeds.ts       RSS/Atom/RDF parser, canonical URLs, ids
+  enrich.ts      prompt, JSON extraction, validation, self-repair, fallback
+  llm.ts         LLM provider abstraction
+  sources.ts     the official sources (edit to add your own)
+  taxonomy.ts    areas, techs and kinds
+  api.ts         /api/items, /api/taxonomy, /api/health, /api/admin/*
+web/             static page (vanilla JS, no build step)
+evals/           golden set + eval harness
+test/            unit tests (vitest)
+migrations/      D1 schema
+```
+
+## Running it
+
+Requirements: Node 20+ and a free Cloudflare account.
+
+```bash
+npm install
+npx wrangler login
+npx wrangler d1 create dev-pulse          # copy the database_id into wrangler.toml
+npm run db:migrate:local
+cp .dev.vars.example .dev.vars            # set ADMIN_TOKEN (32+ random chars)
+npx wrangler dev                          # Workers AI calls run on Cloudflare (login required)
+```
+
+- Open `http://localhost:8787` (or `/?demo=1` for sample data).
+- Trigger a run manually:
+
+```bash
+curl -X POST "http://localhost:8787/api/admin/run?slice=0" -H "Authorization: Bearer <ADMIN_TOKEN>"
+```
+
+**Deploy:**
+
+```bash
+npm run db:migrate:remote
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"   # generate a token
+npx wrangler secret put ADMIN_TOKEN
+npm run deploy
+```
+
+**Evals** (against local or deployed):
+
+```bash
+DEVPULSE_URL=https://dev-pulse.<you>.workers.dev ADMIN_TOKEN=... npm run eval
+```
+
+(PowerShell: `$env:DEVPULSE_URL="..."; $env:ADMIN_TOKEN="..."; npm run eval`)
+
+**Checks:**
+
+```bash
+npm run typecheck
+npm test
+```
+
+## Roadmap
+
+- [ ] Semantic dedup across sources (embeddings + Cloudflare Vectorize), so the same news from 3 blogs becomes one card
+- [ ] LLM-as-judge eval for summary faithfulness (does the summary claim anything that is not in the source?)
+- [ ] "Ask the feed": RAG over the last 30 days ("what changed in .NET this month?")
+- [ ] Weekly digest by email for the selected areas
+- [ ] Sync preferences across devices (accounts)
+
+---
+
+### Em português
+
+O DevPulse é um agente de IA que roda todo dia às 7h. Ele lê fontes oficiais de tecnologia e monta um feed personalizado e bilíngue. A tela inicial mostra as últimas notícias de todas as áreas, sem filtro, começando pelos destaques do dia. Na aba "Para você", você escolhe as áreas (backend, frontend, banco de dados, dados, QA, IA, DevOps, segurança…) e marca suas linguagens favoritas com ★. Dá pra trocar entre PT-BR e EN no topo, e o tema pode ser claro, escuro ou automático. O projeto foi feito como portfólio de **AI Engineering**: tem saída estruturada com validação, retry com auto-correção, fallback, defesa contra prompt injection, evals com dataset rotulado e observabilidade. Tudo roda no plano gratuito da Cloudflare.
+
+## License
+
+MIT
