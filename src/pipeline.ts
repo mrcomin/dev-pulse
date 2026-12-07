@@ -1,6 +1,6 @@
 import { canonicalUrl, itemId, parseFeed, readLimited } from "./feeds";
 import { enrichItem, PROMPT_VERSION } from "./enrich";
-import { createLlm, type LlmEnv } from "./llm";
+import { createLlm, RetryLaterError, type LlmEnv } from "./llm";
 import { sourcesForSlice, type Source } from "./sources";
 
 export interface Env extends LlmEnv {
@@ -10,9 +10,28 @@ export interface Env extends LlmEnv {
   ENRICH_BATCH_SIZE?: string;
   MAX_ITEM_AGE_DAYS?: string;
   MAX_ITEMS_PER_FEED?: string;
+  MAX_SUBREQUESTS?: string;
 }
 
 export const INGEST_SLICES = 3;
+
+/**
+ * The free plan allows 50 subrequests per invocation, and both feed fetches and
+ * Workers AI calls count. Every step spends from one budget and stops before the cap.
+ */
+export class Budget {
+  used = 0;
+  constructor(readonly max: number) {}
+  spend(n = 1) {
+    this.used += n;
+  }
+  get remaining() {
+    return this.max - this.used;
+  }
+}
+
+/** Worst case per item: invalid answer + repair call + one model fallback. */
+export const CALLS_PER_ITEM_WORST_CASE = 3;
 const USER_AGENT = "DevPulse/0.1 (+https://github.com/; daily tech digest bot)";
 
 export interface StepReport {
@@ -25,6 +44,9 @@ export interface StepReport {
   itemsSkipped: number;
   inputTokens: number;
   outputTokens: number;
+  subrequests: number;
+  deferred: number;
+  note?: string;
 }
 
 const num = (v: string | undefined, d: number) => (v && !Number.isNaN(Number(v)) ? Number(v) : d);
@@ -103,8 +125,10 @@ interface PendingRow {
   hint_techs: string;
 }
 
-/** Sends up to `limit` pending items through the LLM and stores the structured result. */
-async function enrichPending(env: Env, limit: number, report: StepReport) {
+/** Sends pending items through the LLM while the budget allows, and stores the structured result. */
+async function enrichPending(env: Env, limit: number, budget: Budget, report: StepReport) {
+  limit = Math.min(limit, Math.floor(budget.remaining / CALLS_PER_ITEM_WORST_CASE));
+  if (limit <= 0) return;
   const { results } = await env.DB.prepare(
     `SELECT id, url, source_name, title_raw, snippet_raw, hint_area, hint_techs
        FROM items WHERE status = 'pending' AND attempts < 3
@@ -112,18 +136,30 @@ async function enrichPending(env: Env, limit: number, report: StepReport) {
   ).bind(limit).all<PendingRow>();
 
   if (!results.length) return;
-  const llm = createLlm(env);
+  const llm = createLlm(env, () => budget.spend());
 
   // Sequential on purpose: free tiers rate-limit, and a run only handles ~20 items.
   for (const row of results) {
-    const out = await enrichItem(llm, {
-      title: row.title_raw,
-      snippet: row.snippet_raw,
-      url: row.url,
-      sourceName: row.source_name,
-      hintArea: row.hint_area,
-      hintTechs: JSON.parse(row.hint_techs) as string[],
-    });
+    if (budget.remaining < CALLS_PER_ITEM_WORST_CASE) break;
+    let out;
+    try {
+      out = await enrichItem(llm, {
+        title: row.title_raw,
+        snippet: row.snippet_raw,
+        url: row.url,
+        sourceName: row.source_name,
+        hintArea: row.hint_area,
+        hintTechs: JSON.parse(row.hint_techs) as string[],
+      });
+    } catch (e) {
+      if (e instanceof RetryLaterError) {
+        // Temporary limit: leave this and the remaining items pending for the next step.
+        report.deferred++;
+        report.note = e.message.slice(0, 200);
+        break;
+      }
+      throw e;
+    }
     const e = out.enrichment;
     const status = e.relevant ? "done" : "skipped";
 
@@ -154,8 +190,9 @@ export async function runStep(env: Env, slice: number | null, label: string): Pr
   const now = new Date();
   const report: StepReport = {
     step: label, feedsOk: 0, feedsFailed: 0, itemsNew: 0, itemsEnriched: 0,
-    itemsFallback: 0, itemsSkipped: 0, inputTokens: 0, outputTokens: 0,
+    itemsFallback: 0, itemsSkipped: 0, inputTokens: 0, outputTokens: 0, subrequests: 0, deferred: 0,
   };
+  const budget = new Budget(num(env.MAX_SUBREQUESTS, 45));
   const run = await env.DB.prepare(`INSERT INTO runs (started_at, step) VALUES (?, ?) RETURNING id`)
     .bind(now.toISOString(), label)
     .first<{ id: number }>();
@@ -163,9 +200,9 @@ export async function runStep(env: Env, slice: number | null, label: string): Pr
   let error: string | null = null;
   try {
     if (slice !== null) {
-      const results = await Promise.allSettled(
-        sourcesForSlice(slice, INGEST_SLICES).map((s) => ingestSource(env, s, now)),
-      );
+      const sources = sourcesForSlice(slice, INGEST_SLICES);
+      budget.spend(sources.length);
+      const results = await Promise.allSettled(sources.map((s) => ingestSource(env, s, now)));
       for (const r of results) {
         if (r.status === "fulfilled") {
           report.feedsOk++;
@@ -173,10 +210,13 @@ export async function runStep(env: Env, slice: number | null, label: string): Pr
         } else report.feedsFailed++;
       }
     }
-    await enrichPending(env, num(env.ENRICH_BATCH_SIZE, 20), report);
+    await enrichPending(env, num(env.ENRICH_BATCH_SIZE, 20), budget, report);
   } catch (e) {
     error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
   }
+
+  report.subrequests = budget.used;
+  if (!error && report.note) error = `deferred: ${report.note}`;
 
   await env.DB.prepare(
     `UPDATE runs SET finished_at=?, feeds_ok=?, feeds_failed=?, items_new=?, items_enriched=?, items_fallback=?,
@@ -186,11 +226,11 @@ export async function runStep(env: Env, slice: number | null, label: string): Pr
     report.itemsFallback, report.itemsSkipped, report.inputTokens, report.outputTokens, error, run?.id ?? 0,
   ).run();
 
-  if (error) throw new Error(error);
+  if (error && !error.startsWith("deferred:")) throw new Error(error);
   return report;
 }
 
-/** Maps the cron minute (0/10/20/30) to a step: 3 ingest slices, then an enrich-only pass. */
+/** Maps the cron minute (0/10/.../50) to a step: 3 ingest slices, then enrich-only passes. */
 export function stepForMinute(minute: number): { slice: number | null; label: string } {
   const index = Math.floor(minute / 10);
   return index < INGEST_SLICES

@@ -29,7 +29,7 @@ Everything runs on the **Cloudflare free tier**: Workers, Cron Triggers, D1, Wor
 
 ```mermaid
 flowchart LR
-  subgraph Cron["Cron Trigger · 07:00–07:30 BRT"]
+  subgraph Cron["Cron Trigger · 07:00–07:50 BRT"]
     I["Ingest<br/>fetch + parse RSS/Atom<br/>dedup by canonical URL"] --> Q[("D1<br/>items: pending")]
     Q --> E["Enrich (LLM)<br/>classify + bilingual summary"]
     E --> V{"Validate<br/>(zod + taxonomy)"}
@@ -43,7 +43,12 @@ flowchart LR
   G["evals/golden.jsonl"] --> H["Eval harness"] --> API2["/api/admin/enrich"]
 ```
 
-The free plan allows 50 subrequests per invocation, so the daily run is a **staged pipeline**. Steps at 07:00, 07:10 and 07:20 each ingest one slice of the feeds and enrich a batch. A last step at 07:30 enriches whatever is still pending. Each step is logged in the `runs` table.
+The free plan allows 50 subrequests per invocation, and both feed fetches and AI calls count. So the daily run is a **staged pipeline with a subrequest budget**:
+
+- **07:00, 07:10, 07:20:** each step ingests one slice of the feeds, then enriches as many items as the remaining budget allows.
+- **07:30, 07:40, 07:50:** these steps only enrich what is still pending.
+
+When a step hits a temporary limit (subrequest cap, rate limit, daily quota), the remaining items stay pending for the next step instead of being marked as failed. Every step is logged in the `runs` table.
 
 ## AI engineering highlights
 
@@ -61,8 +66,14 @@ The free plan allows 50 subrequests per invocation, so the daily run is a **stag
 
   It writes `evals/report.md`, so you can compare prompts and models over time.
 - **Versioned prompts and model tracking.** Every stored item keeps `prompt_version`, `model`, its tokens and its latency.
-- **Provider-agnostic.** The default is Workers AI (free). Any OpenAI-compatible endpoint also works (Groq, Gemini, OpenRouter, Ollama), with a one-line config change.
-- **Observability.** `/api/admin/health` (token-protected) shows the last runs, per-feed health (broken feeds show up) and item counts by enrichment path. The public `/api/health` only says whether the last run succeeded.
+- **Provider-agnostic, deprecation-proof.** The default is Workers AI (free), running Gemma 4 26B with Mistral Small 3.1 as backup. `LLM_MODEL` takes an ordered list: if a model is deprecated or missing, the next one is used automatically. This came from a real incident: the original model was retired by Cloudflare two weeks before launch, and the first production run fell back to heuristics for every item. Any OpenAI-compatible endpoint also works (Groq, Gemini, OpenRouter, Ollama), with a one-line config change.
+- **Observability.** `/api/admin/health` (token-protected) shows:
+  - the last runs
+  - per-feed health (broken feeds show up)
+  - item counts by enrichment path
+  - the top LLM errors, grouped
+
+  The public `/api/health` only says whether the last run succeeded. After fixing a model problem, `POST /api/admin/requeue` sends every heuristic-fallback item back through the LLM.
 - **Security by design.** See [SECURITY.md](SECURITY.md) for the threat model and every control. In short:
   - Untrusted feeds have size limits and entity-expansion protection.
   - Model output is sanitized, and links never come from the LLM.

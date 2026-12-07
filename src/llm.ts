@@ -4,6 +4,10 @@
  * - workers-ai (default): Cloudflare Workers AI binding — free daily allowance, no key.
  * - openai-compatible: any /chat/completions endpoint (Groq, Gemini's OpenAI
  *   endpoint, OpenRouter, a local Ollama via tunnel...). Many have free tiers.
+ *
+ * Models get deprecated (it happened to llama-3.1-8b-instruct-fp8 in Nov 2026),
+ * so LLM_MODEL may list several models, comma-separated: when one is gone,
+ * the client moves on to the next and remembers that for the rest of the run.
  */
 
 export interface ChatMessage {
@@ -31,34 +35,90 @@ export interface LlmClient {
   chat(messages: ChatMessage[], opts?: { maxTokens?: number; temperature?: number }): Promise<LlmResult>;
 }
 
-export function createLlm(env: LlmEnv): LlmClient {
+export const DEFAULT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
+
+/** The model no longer exists / was deprecated: try the next one. */
+export function isModelGone(message: string): boolean {
+  return /\b(5028|5007)\b|deprecated|no such model|model not found|unknown model|not a valid model/i.test(message);
+}
+
+/**
+ * A temporary limit (subrequests, rate limit, daily quota, capacity):
+ * the item should stay pending and be retried in a later step — not marked as failed.
+ */
+export function isRetryLater(message: string): boolean {
+  return /too many subrequests|rate limit|\b429\b|\b3036\b|\b4006\b|neurons|capacity|temporarily unavailable|\b503\b|timed? ?out/i.test(message);
+}
+
+export class RetryLaterError extends Error {}
+
+/** Workers AI returns either {response} (classic models) or OpenAI-style {choices} (newer ones). */
+export function extractText(res: unknown): string {
+  const r = res as {
+    response?: unknown;
+    choices?: { message?: { content?: unknown } }[];
+  };
+  const raw = r?.response ?? r?.choices?.[0]?.message?.content ?? "";
+  const text = typeof raw === "string" ? raw : JSON.stringify(raw);
+  // Reasoning models may inline their thinking; keep only the final answer.
+  const end = text.lastIndexOf("</think>");
+  return end >= 0 ? text.slice(end + 8) : text;
+}
+
+function usage(res: unknown): { input: number | null; output: number | null } {
+  const u = (res as { usage?: { prompt_tokens?: number; completion_tokens?: number } })?.usage;
+  return { input: u?.prompt_tokens ?? null, output: u?.completion_tokens ?? null };
+}
+
+type Call = (model: string, messages: ChatMessage[], maxTokens: number, temperature: number) => Promise<unknown>;
+
+/** Wraps a raw call with model fallback, error classification and an optional call counter. */
+function withFallback(models: string[], call: Call, onCall?: () => void): LlmClient {
+  let index = 0; // shared across calls: once a model is gone, skip it for the rest of the run
+  return {
+    async chat(messages, opts = {}) {
+      for (;;) {
+        const model = models[index];
+        if (!model) throw new Error("no LLM model available (all configured models are deprecated or missing)");
+        const start = Date.now();
+        onCall?.();
+        try {
+          const res = await call(model, messages, opts.maxTokens ?? 1200, opts.temperature ?? 0.1);
+          const u = usage(res);
+          return { text: extractText(res), model, inputTokens: u.input, outputTokens: u.output, latencyMs: Date.now() - start };
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (isModelGone(msg) && index < models.length) {
+            console.warn(`model unavailable, falling back: ${model}: ${msg.slice(0, 160)}`);
+            index++;
+            continue;
+          }
+          if (isRetryLater(msg)) throw new RetryLaterError(msg);
+          throw e;
+        }
+      }
+    },
+  };
+}
+
+export function parseModels(value: string | undefined): string[] {
+  const list = (value ?? "").split(",").map((m) => m.trim()).filter(Boolean);
+  return list.length ? list : DEFAULT_MODELS;
+}
+
+export function createLlm(env: LlmEnv, onCall?: () => void): LlmClient {
   const provider = env.LLM_PROVIDER || "workers-ai";
-  const model = env.LLM_MODEL || "@cf/meta/llama-3.1-8b-instruct-fp8";
+  const models = parseModels(env.LLM_MODEL);
 
   if (provider === "workers-ai") {
     if (!env.AI) throw new Error("Workers AI binding `AI` is missing");
     const ai = env.AI;
-    return {
-      async chat(messages, opts = {}) {
-        const start = Date.now();
-        const res = (await ai.run(model as Parameters<Ai["run"]>[0], {
-          messages,
-          max_tokens: opts.maxTokens ?? 700,
-          temperature: opts.temperature ?? 0.1,
-        } as never)) as {
-          response?: string | object;
-          usage?: { prompt_tokens?: number; completion_tokens?: number };
-        };
-        const raw = res.response;
-        return {
-          text: typeof raw === "string" ? raw : JSON.stringify(raw ?? ""),
-          model,
-          inputTokens: res.usage?.prompt_tokens ?? null,
-          outputTokens: res.usage?.completion_tokens ?? null,
-          latencyMs: Date.now() - start,
-        };
-      },
-    };
+    return withFallback(
+      models,
+      (model, messages, maxTokens, temperature) =>
+        ai.run(model as Parameters<Ai["run"]>[0], { messages, max_tokens: maxTokens, temperature } as never),
+      onCall,
+    );
   }
 
   if (provider === "openai-compatible") {
@@ -67,34 +127,19 @@ export function createLlm(env: LlmEnv): LlmClient {
     }
     const base = env.LLM_BASE_URL.replace(/\/$/, "");
     const key = env.LLM_API_KEY;
-    return {
-      async chat(messages, opts = {}) {
-        const start = Date.now();
+    return withFallback(
+      models,
+      async (model, messages, maxTokens, temperature) => {
         const r = await fetch(`${base}/chat/completions`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-          body: JSON.stringify({
-            model,
-            messages,
-            max_tokens: opts.maxTokens ?? 700,
-            temperature: opts.temperature ?? 0.1,
-            response_format: { type: "json_object" },
-          }),
+          body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature, response_format: { type: "json_object" } }),
         });
         if (!r.ok) throw new Error(`LLM HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`);
-        const data = (await r.json()) as {
-          choices?: { message?: { content?: string } }[];
-          usage?: { prompt_tokens?: number; completion_tokens?: number };
-        };
-        return {
-          text: data.choices?.[0]?.message?.content ?? "",
-          model,
-          inputTokens: data.usage?.prompt_tokens ?? null,
-          outputTokens: data.usage?.completion_tokens ?? null,
-          latencyMs: Date.now() - start,
-        };
+        return r.json();
       },
-    };
+      onCall,
+    );
   }
 
   throw new Error(`Unknown LLM_PROVIDER: ${provider}`);

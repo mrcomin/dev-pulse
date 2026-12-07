@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { createLlm, extractText, isModelGone, isRetryLater, parseModels, RetryLaterError } from "../src/llm";
+import { enrichItem } from "../src/enrich";
+import { Budget, stepForMinute } from "../src/pipeline";
+
+/** Fake Workers AI binding: per-model behavior, records the calls it receives. */
+function fakeAi(behavior: Record<string, () => unknown>) {
+  const calls: string[] = [];
+  const ai = {
+    async run(model: string) {
+      calls.push(model);
+      const b = behavior[model];
+      if (!b) throw new Error(`5007: No such model ${model}`);
+      return b();
+    },
+  };
+  return { ai: ai as unknown as Ai, calls };
+}
+
+const good = JSON.stringify({
+  relevant: true, area: "backend", techs: ["dotnet"], kind: "release", importance: 4,
+  title_pt: "Nova versão do .NET", title_en: "New .NET release",
+  summary_pt: "Traz melhorias de desempenho.", summary_en: "Brings performance improvements.",
+});
+const item = { title: ".NET 11", snippet: "perf", url: "https://a.dev/x", sourceName: ".NET Blog", hintArea: "backend", hintTechs: ["dotnet"] };
+
+describe("model fallback", () => {
+  it("skips a deprecated model and remembers it", async () => {
+    const { ai, calls } = fakeAi({
+      "@cf/old": () => {
+        throw new Error("5028: @cf/old was deprecated on 2026-11-20.");
+      },
+      "@cf/new": () => ({ response: good }),
+    });
+    const llm = createLlm({ AI: ai, LLM_MODEL: "@cf/old,@cf/new" });
+    expect((await llm.chat([])).model).toBe("@cf/new");
+    await llm.chat([]);
+    expect(calls).toEqual(["@cf/old", "@cf/new", "@cf/new"]);
+  });
+
+  it("fails when every model is gone", async () => {
+    const { ai } = fakeAi({});
+    await expect(createLlm({ AI: ai, LLM_MODEL: "@cf/a,@cf/b" }).chat([])).rejects.toThrow(/no LLM model available/);
+  });
+
+  it("uses the built-in defaults when LLM_MODEL is empty", () => {
+    expect(parseModels("")[0]).toBe("@cf/google/gemma-4-26b-a4b-it");
+  });
+});
+
+describe("temporary limits", () => {
+  it("turns subrequest/quota errors into RetryLaterError", async () => {
+    const { ai } = fakeAi({
+      "@cf/m": () => {
+        throw new Error("Too many subrequests by single Worker invocation.");
+      },
+    });
+    await expect(createLlm({ AI: ai, LLM_MODEL: "@cf/m" }).chat([])).rejects.toBeInstanceOf(RetryLaterError);
+  });
+
+  it("enrichItem re-throws it so the item stays pending", async () => {
+    const llm = { chat: async () => { throw new RetryLaterError("4006: daily neurons exhausted"); } };
+    await expect(enrichItem(llm, item)).rejects.toBeInstanceOf(RetryLaterError);
+  });
+
+  it("does not repeat a call that failed for another reason", async () => {
+    let n = 0;
+    const llm = { chat: async () => { n++; throw new Error("boom"); } };
+    const out = await enrichItem(llm, item);
+    expect(out.source).toBe("fallback");
+    expect(n).toBe(1);
+  });
+
+  it("classifies messages", () => {
+    expect(isModelGone("5028: x was deprecated")).toBe(true);
+    expect(isRetryLater("Too many subrequests by single Worker invocation")).toBe(true);
+    expect(isRetryLater("AiError: 3036: account limited")).toBe(true);
+    expect(isRetryLater("invalid JSON")).toBe(false);
+  });
+});
+
+describe("response shapes", () => {
+  it("reads classic, OpenAI-style and reasoning outputs", () => {
+    expect(extractText({ response: "hi" })).toBe("hi");
+    expect(extractText({ choices: [{ message: { content: "hey" } }] })).toBe("hey");
+    expect(extractText({ response: "<think>{nope}</think>{\"a\":1}" })).toBe('{"a":1}');
+    expect(extractText({ response: { a: 1 } })).toBe('{"a":1}');
+  });
+});
+
+describe("budget and schedule", () => {
+  it("tracks spending", () => {
+    const b = new Budget(45);
+    b.spend(16);
+    b.spend();
+    expect(b.remaining).toBe(28);
+  });
+
+  it("maps cron minutes to steps", () => {
+    expect(stepForMinute(0)).toEqual({ slice: 0, label: "ingest:0+enrich" });
+    expect(stepForMinute(20)).toEqual({ slice: 2, label: "ingest:2+enrich" });
+    expect(stepForMinute(50)).toEqual({ slice: null, label: "enrich" });
+  });
+});
