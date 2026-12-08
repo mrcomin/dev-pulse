@@ -79,9 +79,9 @@ jobs:
                 summary "- Round $i: request failed or timed out (items stay queued)"
                 continue
               fi
-              line=$(echo "$r" | jq -r '"with AI: \(.itemsEnriched) · without AI: \(.itemsFallback) · ignored: \(.itemsSkipped) · deferred: \(.deferred // 0)"')
+              line=$(echo "$r" | jq -r '"with AI: \(.itemsEnriched) · without AI: \(.itemsFallback) · ignored: \(.itemsSkipped) · deferred: \(.deferred // 0) · grouped: \(.clustered // 0) (duplicates: \(.duplicates // 0))"')
               summary "- Round $i: $line"
-              done_now=$(echo "$r" | jq '.itemsEnriched + .itemsFallback + .itemsSkipped')
+              done_now=$(echo "$r" | jq '.itemsEnriched + .itemsFallback + .itemsSkipped + (.clustered // 0)')
               if [ "$done_now" -eq 0 ]; then summary "- Queue is empty, stopping."; break; fi
             done
           fi
