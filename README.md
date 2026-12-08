@@ -121,7 +121,23 @@ npx wrangler dev                          # Workers AI calls run on Cloudflare (
 curl -X POST "http://localhost:8787/api/admin/run?slice=0" -H "Authorization: Bearer <ADMIN_TOKEN>"
 ```
 
-**Deploy:**
+**Deploy (automatic):** every merge to `main` that passes CI is deployed by `.github/workflows/deploy.yml`. The workflow:
+- applies the D1 migrations
+- runs `wrangler deploy`
+- syncs `ADMIN_TOKEN`
+
+Set these repository secrets once (Settings → Secrets and variables → Actions):
+- `CLOUDFLARE_API_TOKEN`, with permissions *Workers Scripts: Edit*, *D1: Edit* and *Account Settings: Read*
+- `CLOUDFLARE_ACCOUNT_ID`
+- `ADMIN_TOKEN`
+
+**Operations (one click):** Actions → **ops** → *Run workflow*. Choose one of:
+- `enrich`
+- `requeue-and-enrich`
+- `full-run`
+- `health`
+
+**Deploy (manual, from your machine):**
 
 ```bash
 npm run db:migrate:remote
