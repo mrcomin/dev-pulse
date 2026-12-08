@@ -1,6 +1,7 @@
 import { AREA_ICONS, LANGS, STRINGS } from "./i18n.js";
 import { applyView, countByArea, groupByDay, highlights } from "./rank.js";
 import { createWaitlist } from "./waitlist.js";
+import { createAsk } from "./ask.js";
 
 // ---------- storage (best effort: the page still works if storage is blocked) ----------
 const store = {
@@ -208,6 +209,9 @@ function renderHome(root) {
     ),
   );
 
+  // Ask the feed (RAG) — not in demo mode, which has no backend.
+  if (!state.demo) root.append(askBox.section());
+
   // Area chips: "All" is the default — the home page is unfiltered unless you tap one.
   const chips = el("div", { className: "chips", role: "toolbar" });
   const chip = (id, label, n, icon) => {
@@ -348,7 +352,8 @@ async function loadDetail(id) {
   }
   try {
     const r = await fetch(`/api/items/${encodeURIComponent(id)}`);
-    const data = r.ok ? (await r.json()).item : null;
+    // Always store null (never undefined) when there's no item, or the page would keep re-fetching it.
+    const data = r.ok ? ((await r.json()).item ?? null) : null;
     state.details.set(id, data);
     return data;
   } catch {
@@ -610,6 +615,18 @@ const waitlist = createWaitlist({
   getFavTechs: () => state.prefs?.favTechs ?? [],
 });
 waitlist.onChange(() => render());
+const askBox = createAsk({
+  getStrings: () => t(),
+  getLang: () => state.lang,
+  getFavTechNames: () => (state.prefs?.favTechs ?? []).map(techName),
+  onUpdate: () => {
+    if (!state.route.itemId && state.view.mode === "home") {
+      const focused = document.activeElement?.name === "q";
+      render();
+      if (focused) document.querySelector('.ask-form input[name="q"]')?.focus();
+    }
+  },
+});
 
 parseRoute();
 loadData();
