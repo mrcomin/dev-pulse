@@ -181,6 +181,7 @@ src/
   article.ts     fetch + extract the original article text (HTMLRewriter)
   api.ts         /api/items, /api/items/:id, /api/taxonomy, /api/health, /api/stats, /api/admin/*
   stats.ts       public quality page data + validated eval history
+  visits.ts      privacy-friendly visit counter (aggregates only, admin report)
   pricing.ts     Workers AI prices in neurons (cost per item, per question, per day)
 web/             static page (vanilla JS, no build step)
 evals/           golden set + eval harness

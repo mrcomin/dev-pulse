@@ -8,6 +8,7 @@ import { handleWaitlist, hashIp, waitlistCsv, waitlistStats } from "./waitlist";
 import { answerQuestion, AskInput, normalizeQuestion, detectWindowDays } from "./ask";
 import { cosine, EMBED_MODEL, readEmbeddings, versionsConflict } from "./dedup";
 import { publicStats, saveEvalRun } from "./stats";
+import { recordHit, visitsReport } from "./visits";
 
 /** Headers sent on every API response. */
 const API_HEADERS: Record<string, string> = {
@@ -315,6 +316,17 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
   }
 
   // ---- public write: waitlist ----
+  // Privacy-friendly page-view beacon (src/visits.ts). Always 204: nothing to read back.
+  if (req.method === "POST" && path === "/api/hit") {
+    if ((env.ADMIN_TOKEN ?? "").length >= MIN_ADMIN_TOKEN_LENGTH && Number(req.headers.get("content-length") ?? 0) <= 1024) {
+      const text = await req.text();
+      let body: unknown = null;
+      try { body = JSON.parse(text.slice(0, 1024)); } catch { /* ignored */ }
+      ctx.waitUntil(recordHit(env.DB, req, body, env.ADMIN_TOKEN!).catch(() => undefined));
+    }
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  }
+
   if (req.method === "POST" && path === "/api/waitlist") {
     // The admin token doubles as the HMAC key for hashing IPs; without a proper secret the form is off.
     if ((env.ADMIN_TOKEN ?? "").length < MIN_ADMIN_TOKEN_LENGTH) return json({ error: "unavailable" }, 503);
@@ -408,6 +420,10 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
 
     // Manual run of one cron step: POST /api/admin/run?slice=0|1|2  (omit slice = enrich only)
     if (req.method === "GET" && path === "/api/admin/waitlist") return json(await waitlistStats(env.DB));
+    if (req.method === "GET" && path === "/api/admin/visits") {
+      const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days")) || 30));
+      return json(await visitsReport(env.DB, days));
+    }
     // CI posts each production eval run here (summary only, validated per suite).
     if (req.method === "POST" && path === "/api/admin/evals") {
       if (Number(req.headers.get("content-length") ?? 0) > 64_000) return json({ error: "too large" }, 413);

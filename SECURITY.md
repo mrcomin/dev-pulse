@@ -21,6 +21,7 @@ Please use **GitHub → Security → Report a vulnerability** (private vulnerabi
 
 | Threat | Control | Where |
 |---|---|---|
+| Visitor tracking / personal data | Visit counter keeps aggregates only (day, country, page, referrer site name). No cookies, no IP stored: a visitor is a daily HMAC of IP + user agent, unlinkable across days and deleted after 2 days. DNT/GPC and bots are skipped. Report is admin-only | `src/visits.ts` |
 | Junk or model text leaking onto the public quality page | Eval summaries validated per suite with strict schemas (unknown keys stripped, ranges checked, 64 KB cap) on write and again on read | `src/stats.ts` |
 | **SQL injection** through filters | Every query is parameterized. `areas` and `techs` must exist in the taxonomy; `days` and `limit` must be one of a few fixed values. | `src/api.ts` → `parseItemsQuery` |
 | **Brute-forcing / timing the admin token** | Token compared in constant time. The admin API **fails closed** when the secret is missing or shorter than 32 characters. | `src/api.ts` → `isAdmin` |
