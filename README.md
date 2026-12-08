@@ -66,7 +66,7 @@ When a step hits a temporary limit (subrequest cap, rate limit, daily quota), th
 - **Structured output you can trust.** The model must return JSON that matches a closed taxonomy. The validator (`zod`) fixes small mistakes itself: it drops unknown techs, clamps importance and normalizes casing. It rejects structural errors.
 - **Self-repair, then graceful fallback.** When the output is invalid, the model sees its own answer and the validation error, then gets one more try. If that fails too, a heuristic classifier takes over, so no item is lost. Every item records which path produced it (`llm`, `llm-repaired` or `fallback`).
 - **Prompt-injection hardening.** Feed content is untrusted. It is delimited and declared as data, and the output is schema-constrained. URLs always come from the feed and never from the model. One eval case is an injection attempt.
-- **Evals.** `evals/golden.jsonl` holds 22 labeled cases. The harness (`npm run eval`) reports:
+- **Evals.** `evals/golden.jsonl` holds 23 labeled cases, including 2 prompt-injection attempts. Latest results: [`evals/report.md`](evals/report.md). The harness (`npm run eval`) reports:
   - area and kind accuracy
   - tech recall
   - relevance-filter accuracy
@@ -158,7 +158,7 @@ npx wrangler secret put ADMIN_TOKEN
 npm run deploy
 ```
 
-**Evals** (against local or deployed):
+**Evals:** Actions → **eval** → *Run workflow*. The scorecard shows up in the job summary. From your machine, against local or deployed:
 
 ```bash
 DEVPULSE_URL=https://dev-pulse.<you>.workers.dev ADMIN_TOKEN=... npm run eval

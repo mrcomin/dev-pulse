@@ -1,0 +1,47 @@
+name: eval
+
+# Runs the golden-set evals against the production model (nothing is stored)
+# and shows the scorecard in the job summary. The report is also kept as an artifact.
+# Cost: ~23 LLM calls (~600 Workers AI neurons).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run evals
+        run: npm run eval
+        env:
+          DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          EVAL_CONCURRENCY: "2"
+      - name: Scorecard
+        if: always()
+        run: |
+          if [ -f evals/report.md ]; then cat evals/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: |
+            evals/report.md
+            evals/results.json
+          if-no-files-found: ignore
