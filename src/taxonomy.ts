@@ -7,6 +7,8 @@
 export interface Tech {
   id: string;
   name: string;
+  /** Short disambiguation for the LLM, when the id alone is ambiguous. */
+  hint?: string;
 }
 
 export interface Area {
@@ -92,13 +94,13 @@ export const AREAS: Area[] = [
     id: "ai",
     name: { "pt-BR": "IA / ML", en: "AI / ML" },
     techs: [
-      { id: "llms", name: "LLMs & model releases" },
-      { id: "agents", name: "Agents & tool use" },
+      { id: "llms", name: "LLMs & model releases", hint: "new models, model APIs, benchmarks" },
+      { id: "agents", name: "Agents & tool use", hint: "agent frameworks, tool calling, MCP" },
       { id: "langchain", name: "LangChain / LangGraph" },
       { id: "huggingface", name: "Hugging Face" },
       { id: "pytorch", name: "PyTorch" },
       { id: "ollama", name: "Ollama / local models" },
-      { id: "rag", name: "RAG & vector search" },
+      { id: "rag", name: "RAG & vector search", hint: "retrieval, embeddings, vector databases, RAG evaluation" },
     ],
   },
   {
@@ -118,10 +120,10 @@ export const AREAS: Area[] = [
     id: "security",
     name: { "pt-BR": "Segurança", en: "Security" },
     techs: [
-      { id: "appsec", name: "AppSec / OWASP" },
-      { id: "supply-chain", name: "Supply chain" },
-      { id: "cve", name: "CVEs & advisories" },
-      { id: "ai-security", name: "AI Security" },
+      { id: "appsec", name: "AppSec / OWASP", hint: "secure coding, web/app vulnerabilities, OWASP web Top 10" },
+      { id: "supply-chain", name: "Supply chain", hint: "malicious packages, dependencies, signing, SBOM" },
+      { id: "cve", name: "CVEs & advisories", hint: "specific vulnerabilities and security patches" },
+      { id: "ai-security", name: "AI Security", hint: "security of AI/LLM apps: prompt injection, OWASP LLM Top 10, model abuse" },
     ],
   },
 ];
@@ -142,6 +144,6 @@ export type Kind = (typeof KINDS)[number];
 /** Compact text version of the taxonomy for the LLM prompt. */
 export function taxonomyForPrompt(): string {
   return AREAS.map(
-    (a) => `- ${a.id}: ${a.techs.map((t) => t.id).join(", ")}`,
+    (a) => `- ${a.id}: ${a.techs.map((t) => (t.hint ? `${t.id} (${t.hint})` : t.id)).join(", ")}`,
   ).join("\n");
 }
