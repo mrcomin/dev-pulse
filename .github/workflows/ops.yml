@@ -12,6 +12,7 @@ on:
         options:
           - enrich             # summarize pending items with the LLM
           - requeue-and-enrich # send heuristic-fallback items back to the LLM, then enrich
+          - upgrade-and-enrich # also redo items made by an older prompt (e.g. to add the article brief)
           - full-run           # fetch all feeds now (like the 07:00 run), then enrich
           - health             # only show the status summary
       rounds:
@@ -47,9 +48,11 @@ jobs:
           summary "## DevPulse ops: \`$ACTION\`"
           summary ""
 
-          if [ "$ACTION" = "requeue-and-enrich" ]; then
-            n=$(api -X POST "$SITE/api/admin/requeue" | jq -r .requeued)
-            summary "- Requeued for the LLM: **$n** items"
+          if [ "$ACTION" = "requeue-and-enrich" ] || [ "$ACTION" = "upgrade-and-enrich" ]; then
+            scope=fallback
+            [ "$ACTION" = "upgrade-and-enrich" ] && scope=outdated
+            n=$(api -X POST "$SITE/api/admin/requeue?scope=$scope" | jq -r .requeued)
+            summary "- Requeued for the LLM ($scope): **$n** items"
           fi
 
           if [ "$ACTION" = "full-run" ]; then

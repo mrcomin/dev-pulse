@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS items (
   hint_techs     TEXT NOT NULL DEFAULT '[]',  -- JSON array
   published_at   TEXT,                        -- ISO 8601 (from the feed)
   fetched_at     TEXT NOT NULL,
-  status         TEXT NOT NULL DEFAULT 'pending', -- pending | done | skipped
+  status         TEXT NOT NULL DEFAULT 'pending', -- pending | done | skipped | refresh (published, waiting to be re-enriched)
   attempts       INTEGER NOT NULL DEFAULT 0,
 
   relevant       INTEGER,

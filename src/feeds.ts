@@ -102,7 +102,7 @@ export function stripDoctype(xml: string): string {
 }
 
 /** Parses RSS 2.0, RSS 1.0 (RDF) and Atom into the same shape. */
-export function parseFeed(xml: string, maxSnippet = 1200): FeedEntry[] {
+export function parseFeed(xml: string, maxSnippet = 4000): FeedEntry[] {
   if (xml.length > MAX_FEED_BYTES) throw new Error("feed too large");
   const doc = parser.parse(stripDoctype(xml)) as Record<string, any>;
   const entries: FeedEntry[] = [];

@@ -1,5 +1,6 @@
 import { canonicalUrl, itemId, parseFeed, readLimited } from "./feeds";
 import { enrichItem, PROMPT_VERSION } from "./enrich";
+import { fetchArticleText, shouldFetchPage } from "./article";
 import { createLlm, RetryLaterError, type LlmEnv } from "./llm";
 import { sourcesForSlice, type Source } from "./sources";
 
@@ -30,8 +31,8 @@ export class Budget {
   }
 }
 
-/** Worst case per item: invalid answer + repair call + one model fallback. */
-export const CALLS_PER_ITEM_WORST_CASE = 3;
+/** Worst case per item: article fetch + invalid answer + repair call + one model fallback. */
+export const CALLS_PER_ITEM_WORST_CASE = 4;
 const USER_AGENT = "DevPulse/0.1 (+https://github.com/; daily tech digest bot)";
 
 export interface StepReport {
@@ -131,8 +132,8 @@ async function enrichPending(env: Env, limit: number, budget: Budget, report: St
   if (limit <= 0) return;
   const { results } = await env.DB.prepare(
     `SELECT id, url, source_name, title_raw, snippet_raw, hint_area, hint_techs
-       FROM items WHERE status = 'pending' AND attempts < 3
-      ORDER BY published_at DESC LIMIT ?`,
+       FROM items WHERE status IN ('pending', 'refresh') AND attempts < 3
+      ORDER BY status = 'refresh', published_at DESC LIMIT ?`,
   ).bind(limit).all<PendingRow>();
 
   if (!results.length) return;
@@ -141,11 +142,21 @@ async function enrichPending(env: Env, limit: number, budget: Budget, report: St
   // Sequential on purpose: free tiers rate-limit, and a run only handles ~20 items.
   for (const row of results) {
     if (budget.remaining < CALLS_PER_ITEM_WORST_CASE) break;
+    // Read the original article when the feed only has a teaser (costs one subrequest).
+    let article = "";
+    if (shouldFetchPage(row.url)) {
+      budget.spend();
+      article = await fetchArticleText(row.url);
+    }
+    const useArticle = article.length > row.snippet_raw.length;
+    const content = useArticle ? article : row.snippet_raw;
+
     let out;
     try {
       out = await enrichItem(llm, {
         title: row.title_raw,
         snippet: row.snippet_raw,
+        content,
         url: row.url,
         sourceName: row.source_name,
         hintArea: row.hint_area,
@@ -165,12 +176,16 @@ async function enrichPending(env: Env, limit: number, budget: Budget, report: St
 
     await env.DB.prepare(
       `UPDATE items SET status=?, attempts=attempts+1, relevant=?, area=?, techs=?, kind=?, importance=?,
-         title_pt=?, title_en=?, summary_pt=?, summary_en=?, enrich_source=?, model=?, prompt_version=?,
+         title_pt=?, title_en=?, summary_pt=?, summary_en=?, points_pt=?, points_en=?, impact_pt=?, impact_en=?,
+         content_source=?, content_chars=?, enrich_source=?, model=?, prompt_version=?,
          input_tokens=?, output_tokens=?, latency_ms=?, error=?, enriched_at=?
        WHERE id=?`,
     ).bind(
       status, e.relevant ? 1 : 0, e.area, JSON.stringify(e.techs), e.kind, e.importance,
-      e.title_pt, e.title_en, e.summary_pt, e.summary_en, out.source, out.model, PROMPT_VERSION,
+      e.title_pt, e.title_en, e.summary_pt, e.summary_en,
+      JSON.stringify(e.points_pt), JSON.stringify(e.points_en), e.impact_pt || null, e.impact_en || null,
+      useArticle ? "page" : "feed", content.length,
+      out.source, out.model, PROMPT_VERSION,
       out.inputTokens, out.outputTokens, out.latencyMs, out.error ?? null, new Date().toISOString(), row.id,
     ).run();
 

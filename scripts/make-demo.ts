@@ -72,6 +72,23 @@ const out = {
     importance: d.importance,
     title: { "pt-BR": d.pt[0], en: d.en[0] },
     summary: { "pt-BR": d.pt[1], en: d.en[1] },
+    points: {
+      "pt-BR": [
+        "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+        "Exemplo: um número ou fato concreto citado pela fonte original.",
+        "Exemplo: novidade de API, configuração ou compatibilidade.",
+      ],
+      en: [
+        "Sample: what changed in this release, in one short, objective sentence.",
+        "Sample: a concrete number or fact from the original source.",
+        "Sample: new API, configuration or compatibility detail.",
+      ],
+    },
+    impact: {
+      "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+      en: "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now.",
+    },
+    readFullPage: true,
     aiGenerated: true,
   })),
 };

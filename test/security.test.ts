@@ -90,6 +90,8 @@ describe("model output", () => {
       relevant: true, area: "backend", techs: [], kind: "news", importance: 2,
       title_pt: "Título https://evil.example", title_en: "Title",
       summary_pt: "Resumo com link https://evil.example/x aqui.", summary_en: "Summary text here.",
+      points_pt: ["um ponto", "dois pontos"], points_en: ["one point", "two points"],
+      impact_pt: "Nada a fazer por enquanto.", impact_en: "Nothing to do for now.",
     });
     expect(v.title_pt).toBe("Título");
     expect(v.summary_pt).toBe("Resumo com link aqui.");
