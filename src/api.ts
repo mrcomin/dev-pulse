@@ -340,16 +340,21 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
       const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
       const runs24 = await env.DB.prepare(
         `SELECT COUNT(*) AS total,
-                SUM(CASE WHEN finished_at IS NULL THEN 1 ELSE 0 END) AS unfinished,
+                -- only scheduled steps that should have ended by now; a manual run can be cut short by its client
+                SUM(CASE WHEN finished_at IS NULL AND step NOT LIKE 'manual:%' AND started_at < ? THEN 1 ELSE 0 END) AS unfinished,
                 SUM(CASE WHEN error IS NOT NULL AND error NOT LIKE 'deferred:%' THEN 1 ELSE 0 END) AS failed,
                 SUM(CASE WHEN step NOT LIKE 'manual:%' THEN 1 ELSE 0 END) AS scheduled,
                 MAX(finished_at) AS last_finished_at
            FROM runs WHERE started_at >= ?`,
-      ).bind(dayAgo).first();
+      ).bind(new Date(Date.now() - 15 * 60_000).toISOString(), dayAgo).first();
       const items24 = await env.DB.prepare(
         `SELECT COALESCE(enrich_source, 'pending') AS k, COUNT(*) AS n FROM items WHERE enriched_at >= ? GROUP BY 1`,
       ).bind(dayAgo).all<{ k: string; n: number }>();
-      const feedStatus = await env.DB.prepare(`SELECT last_status AS k, COUNT(*) AS n FROM feed_health GROUP BY 1`).all<{ k: string; n: number }>();
+      // Only sources that are still configured (removed feeds keep their last status in the table).
+      const ids = SOURCES.map((x) => x.id);
+      const feedStatus = await env.DB.prepare(
+        `SELECT last_status AS k, COUNT(*) AS n FROM feed_health WHERE source_id IN (${ids.map(() => "?").join(",")}) GROUP BY 1`,
+      ).bind(...ids).all<{ k: string; n: number }>();
       return json({
         sources: SOURCES.length,
         llm: { provider: env.LLM_PROVIDER ?? "workers-ai", model: env.LLM_MODEL ?? null },
