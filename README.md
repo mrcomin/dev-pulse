@@ -11,6 +11,8 @@ The web page has two views:
 
 - **Article page:** every card opens a page inside the site with an objective brief written by the LLM (summary, 3–5 key points, and "what this means for you"), plus a prominent link to the full original on the official site.
 
+- **Waitlist:** a sign-up for the planned paid feature (stack alerts on WhatsApp, Telegram or e-mail), used to test demand before building it. It asks for consent explicitly, stores as little data as possible and lets users remove themselves.
+
 You can switch between PT-BR and EN at the top. The theme can be light, dark or automatic (it follows your system).
 
 Everything runs on the **Cloudflare free tier**: Workers, Cron Triggers, D1, Workers AI and static assets. It needs no paid API key.

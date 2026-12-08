@@ -4,6 +4,7 @@ import { SOURCES } from "./sources";
 import { enrichItem, PROMPT_VERSION } from "./enrich";
 import { createLlm } from "./llm";
 import { runStep, type Env } from "./pipeline";
+import { handleWaitlist, waitlistCsv, waitlistStats } from "./waitlist";
 
 /** Headers sent on every API response. */
 const API_HEADERS: Record<string, string> = {
@@ -211,6 +212,13 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
     }
   }
 
+  // ---- public write: waitlist ----
+  if (req.method === "POST" && path === "/api/waitlist") {
+    // The admin token doubles as the HMAC key for hashing IPs; without a proper secret the form is off.
+    if ((env.ADMIN_TOKEN ?? "").length < MIN_ADMIN_TOKEN_LENGTH) return json({ error: "unavailable" }, 503);
+    return handleWaitlist(req, env.DB, env.ADMIN_TOKEN!);
+  }
+
   // ---- admin (Authorization: Bearer <ADMIN_TOKEN>) ----
   if (path.startsWith("/api/admin/")) {
     if (!isAdmin(req, env)) return json({ error: "unauthorized" }, 401, { "www-authenticate": "Bearer" });
@@ -273,6 +281,18 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
     }
 
     // Manual run of one cron step: POST /api/admin/run?slice=0|1|2  (omit slice = enrich only)
+    if (req.method === "GET" && path === "/api/admin/waitlist") return json(await waitlistStats(env.DB));
+    if (req.method === "GET" && path === "/api/admin/waitlist.csv") {
+      return new Response(await waitlistCsv(env.DB), {
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="devpulse-waitlist.csv"',
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
+
     // Manual runs stop starting new items after ~90 s so the HTTP request finishes well within client timeouts.
     // ?limit=1..20 caps how many items one request enriches (default 5).
     if (req.method === "POST" && path === "/api/admin/run") {

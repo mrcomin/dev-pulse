@@ -1,5 +1,6 @@
 import { AREA_ICONS, LANGS, STRINGS } from "./i18n.js";
 import { applyView, countByArea, groupByDay, highlights } from "./rank.js";
+import { createWaitlist } from "./waitlist.js";
 
 // ---------- storage (best effort: the page still works if storage is blocked) ----------
 const store = {
@@ -231,6 +232,8 @@ function renderHome(root) {
     if (top.length) {
       root.append(sectionHead(t().highlights), grid(top, { featured: true }));
     }
+    const wl = waitlist.banner("home");
+    if (wl) root.append(wl);
     const topIds = new Set(top.map((i) => i.id));
     root.append(sectionHead(t().latest, items.length), dayGroups(items.filter((i) => !topIds.has(i.id))));
   } else {
@@ -279,6 +282,8 @@ function renderForYou(root) {
     el("div", { className: "filters" }, el("label", { className: "switch" }, fav, el("span", { className: "track", ariaHidden: "true" }), el("span", { textContent: t().onlyFav })), kind),
   );
 
+  const wl = waitlist.banner("foryou");
+  if (wl) root.append(wl);
   if (!state.prefs.areas.length) return root.append(messageBox(t().emptyPrefs));
   const list = applyView(state.items, state.prefs, state.view);
   if (!list.length) return root.append(messageBox(t().empty));
@@ -435,6 +440,8 @@ function renderDetail(root, id) {
     ),
   );
   root.append(article);
+  const wl = waitlist.banner("article");
+  if (wl) root.append(wl);
 
   const rel = relatedTo(item);
   if (rel.length) root.append(sectionHead(t().related), grid(rel));
@@ -485,6 +492,7 @@ function renderChrome() {
 
 function render() {
   renderChrome();
+  waitlist.refresh();
   const root = $("#view");
   root.replaceChildren();
   root.dataset.mode = state.route.itemId ? "detail" : state.view.mode;
@@ -582,6 +590,13 @@ window.addEventListener("hashchange", () => {
   parseRoute();
   render();
 });
+
+const waitlist = createWaitlist({
+  getStrings: () => t(),
+  getLang: () => state.lang,
+  getFavTechs: () => state.prefs?.favTechs ?? [],
+});
+waitlist.onChange(() => render());
 
 parseRoute();
 loadData();

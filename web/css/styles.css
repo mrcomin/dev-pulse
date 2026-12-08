@@ -604,6 +604,73 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 /* =========================================================
+   waitlist
+   ========================================================= */
+.wl-banner {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  margin: 26px 0 8px;
+  padding: 18px 48px 18px 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: 20px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--glow-a), transparent 60%),
+    radial-gradient(120% 140% at 100% 100%, var(--glow-b), transparent 60%),
+    var(--surface);
+  box-shadow: var(--shadow);
+}
+.detail + .wl-banner { max-width: 760px; margin-inline: auto; }
+.wl-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--grad); font-size: 1.3rem; }
+.wl-text strong { display: block; font-size: 1rem; letter-spacing: -0.01em; }
+.wl-text p { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; }
+.wl-banner .btn-primary { white-space: nowrap; }
+.wl-dismiss {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.wl-dismiss:hover { background: var(--surface-2); color: var(--text); }
+
+.wl-inner { display: flex; flex-direction: column; max-height: inherit; }
+.wl-inner > header { padding: 24px 24px 6px; }
+.wl-inner h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.wl-body { display: grid; gap: 16px; padding: 12px 24px 4px; overflow-y: auto; }
+.field { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; font-size: 0.88rem; font-weight: 600; }
+.field legend { padding: 0; margin-bottom: 8px; }
+.field input[type="email"] {
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-weight: 400;
+  font-size: 1rem;
+}
+.field input[type="email"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.seg-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg-choice button { border: 1px solid var(--border); background: var(--surface); padding: 7px 14px; border-radius: 999px; font-size: 0.86rem; font-weight: 550; }
+.seg-choice button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent); }
+.consent { display: flex; gap: 10px; align-items: flex-start; font-size: 0.84rem; color: var(--muted); cursor: pointer; }
+.consent input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.wl-msg { margin: 0; min-height: 1.2em; font-size: 0.9rem; font-weight: 550; }
+.wl-msg.error { color: var(--hot); }
+.wl-msg.success { color: var(--a-data); }
+.wl-inner > footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 24px 20px; }
+.wl-actions { display: flex; gap: 8px; }
+.link-btn { border: 0; background: none; padding: 0; color: var(--muted); font-size: 0.8rem; text-decoration: underline; text-underline-offset: 3px; }
+
+/* =========================================================
    mobile
    ========================================================= */
 @media (max-width: 680px) {
@@ -628,5 +695,9 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
   .card.featured h3 { font-size: 1.1rem; }
   .pref-techs { margin-left: 0; }
   .detail { padding: 22px 18px 20px; border-radius: 20px; }
+  .wl-banner { grid-template-columns: auto 1fr; padding: 16px 40px 16px 16px; }
+  .wl-banner .btn-primary { grid-column: 1 / -1; width: 100%; }
+  .wl-inner > footer { flex-direction: column-reverse; align-items: stretch; }
+  .wl-actions { justify-content: flex-end; }
   .btn-source { width: 100%; justify-content: center; }
 }

@@ -240,6 +240,9 @@ export async function runStep(
     itemsFallback: 0, itemsSkipped: 0, inputTokens: 0, outputTokens: 0, subrequests: 0, deferred: 0,
   };
   const budget = new Budget(num(env.MAX_SUBREQUESTS, 45));
+  // Housekeeping: rate-limit records older than a day are no longer needed.
+  await env.DB.prepare(`DELETE FROM form_attempts WHERE at < ?`).bind(new Date(now.getTime() - 86_400_000).toISOString()).run();
+
   const run = await env.DB.prepare(`INSERT INTO runs (started_at, step) VALUES (?, ?) RETURNING id`)
     .bind(now.toISOString(), label)
     .first<{ id: number }>();

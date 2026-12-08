@@ -15,6 +15,7 @@ on:
           - upgrade-and-enrich # also redo items made by an older prompt (e.g. to add the article brief)
           - full-run           # fetch all feeds now (like the 07:00 run), then enrich
           - health             # only show the status summary
+          - waitlist           # waitlist counts (no e-mails are ever printed)
       rounds:
         description: Enrich rounds (each handles up to 5 items, ~1-2 min)
         type: choice
@@ -60,6 +61,16 @@ jobs:
               r=$(api -X POST "$SITE/api/admin/run?slice=$slice")
               summary "- Feeds slice $slice: $(echo "$r" | jq -r '"\(.feedsOk) ok, \(.feedsFailed) failed, \(.itemsNew) new, \(.itemsEnriched) with AI"')"
             done
+          fi
+
+          if [ "$ACTION" = "waitlist" ]; then
+            w=$(api "$SITE/api/admin/waitlist")
+            summary "### Waitlist"
+            summary "- Total: **$(echo "$w" | jq .total)** (last 7 days: $(echo "$w" | jq .last7Days))"
+            for k in channel audience source lang topTechs; do
+              summary "- $k: $(echo "$w" | jq -r --arg k "$k" '[.[$k][] | "\(.k): \(.n)"] | join(" · ")')"
+            done
+            exit 0
           fi
 
           if [ "$ACTION" != "health" ]; then
