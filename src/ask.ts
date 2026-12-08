@@ -298,9 +298,11 @@ export async function answerQuestion(env: RetrievalEnv, llm: LlmClient, input: A
 
   let result: AskAnswer = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [] };
   let model: string | null = null;
+  let tokens = { input: 0, output: 0 };
   if (items.length) {
     const res = await llm.chat(buildAskMessages(input.question, input.lang, items), { maxTokens: 700, temperature: 0.2 });
     model = res.model;
+    tokens = { input: res.inputTokens ?? 0, output: res.outputTokens ?? 0 };
     try {
       result = validateAnswer(extractJson(res.text), items);
     } catch {
@@ -314,6 +316,7 @@ export async function answerQuestion(env: RetrievalEnv, llm: LlmClient, input: A
     retrieved: items.length,
     suspicious,
     model,
+    tokens,
     promptVersion: ASK_PROMPT_VERSION,
     latencyMs: Date.now() - started,
   };

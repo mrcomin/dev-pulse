@@ -11,13 +11,19 @@
  *
  * In GitHub: Actions → eval → Run workflow.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { renderReport, scoreCase, summarize, type Case, type CaseResult, type Outcome } from "./score";
 import { PROMPT_VERSION } from "../src/prompt-version";
 
 const BASE = (process.env.DEVPULSE_URL ?? "http://localhost:8787").replace(/\/$/, "");
 const TOKEN = process.env.ADMIN_TOKEN;
 const CONCURRENCY = Number(process.env.EVAL_CONCURRENCY ?? 2);
+/** Where to write outputs (default: next to this script). Used by CI to keep runs apart. */
+const OUT = process.env.EVAL_OUT ? `${process.env.EVAL_OUT.replace(/\/$/, "")}/` : new URL("./", import.meta.url).pathname;
+mkdirSync(OUT, { recursive: true });
+/** Optional: evaluate one specific model instead of the configured chain. */
+const MODEL = process.env.EVAL_MODEL || undefined;
+
 if (!TOKEN) {
   console.error("Set ADMIN_TOKEN (same value as the Worker secret).");
   process.exit(1);
@@ -31,7 +37,7 @@ const cases: Case[] = readFileSync(new URL("./golden.jsonl", import.meta.url), "
 async function enrich(c: Case): Promise<Outcome> {
   const body = JSON.stringify({
     title: c.title, snippet: c.snippet, sourceName: c.sourceName,
-    hintArea: c.hintArea, hintTechs: c.hintTechs, url: `https://example.com/${c.id}`,
+    hintArea: c.hintArea, hintTechs: c.hintTechs, url: `https://example.com/${c.id}`, model: MODEL,
   });
   for (let attempt = 1; ; attempt++) {
     const res = await fetch(`${BASE}/api/admin/enrich`, {
@@ -69,9 +75,9 @@ const report = renderReport(summary, results, {
   promptVersion: PROMPT_VERSION,
 });
 
-writeFileSync(new URL("./report.md", import.meta.url), report);
+writeFileSync(`${OUT}report.md`, report);
 writeFileSync(
-  new URL("./results.json", import.meta.url),
+  `${OUT}results.json`,
   JSON.stringify({ date: new Date().toISOString(), model, promptVersion: PROMPT_VERSION, summary, results }, null, 2) + "\n",
 );
 console.log(`\n\n${report}`);

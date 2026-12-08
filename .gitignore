@@ -3,3 +3,6 @@ node_modules/
 .dev.vars
 .env
 dist/
+
+# eval run outputs (CI and model comparison)
+evals/out/

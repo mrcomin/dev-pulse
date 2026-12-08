@@ -108,6 +108,8 @@ describe("response shapes", () => {
     expect(extractText({ choices: [{ message: { content: "hey" } }] })).toBe("hey");
     expect(extractText({ response: "<think>{nope}</think>{\"a\":1}" })).toBe('{"a":1}');
     expect(extractText({ response: { a: 1 } })).toBe('{"a":1}');
+    // Responses API (gpt-oss): reasoning items are skipped, only the message text is kept.
+    expect(extractText({ output: [{ type: "reasoning", content: [{ text: "thinking" }] }, { type: "message", content: [{ text: '{"b":2}' }] }] })).toBe('{"b":2}');
   });
 });
 

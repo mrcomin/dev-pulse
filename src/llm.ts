@@ -63,6 +63,11 @@ export function modelOptions(model: string): Record<string, unknown> {
   return {};
 }
 
+/** OpenAI's open models on Workers AI use the Responses API shape (input/max_output_tokens). */
+export function usesResponsesApi(model: string): boolean {
+  return /gpt-oss/i.test(model);
+}
+
 /** A single model call taking longer than this is abandoned and the next model is tried. */
 export const CALL_TIMEOUT_MS = 45_000;
 
@@ -80,13 +85,20 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-/** Workers AI returns either {response} (classic models) or OpenAI-style {choices} (newer ones). */
+/**
+ * Workers AI returns {response} (classic models), OpenAI-style {choices} (newer ones) or the
+ * Responses API {output: [..., {type: "message", content: [{text}]}]} (gpt-oss).
+ */
 export function extractText(res: unknown): string {
   const r = res as {
     response?: unknown;
     choices?: { message?: { content?: unknown } }[];
+    output?: { type?: string; content?: { text?: string }[] }[];
   };
-  const raw = r?.response ?? r?.choices?.[0]?.message?.content ?? "";
+  const fromOutput = Array.isArray(r?.output)
+    ? r.output.filter((o) => o?.type === "message").flatMap((o) => o.content ?? []).map((c) => c?.text ?? "").join("")
+    : undefined;
+  const raw = r?.response ?? r?.choices?.[0]?.message?.content ?? fromOutput ?? "";
   const text = typeof raw === "string" ? raw : JSON.stringify(raw);
   // Reasoning models may inline their thinking; keep only the final answer.
   const end = text.lastIndexOf("</think>");
@@ -94,8 +106,8 @@ export function extractText(res: unknown): string {
 }
 
 function usage(res: unknown): { input: number | null; output: number | null } {
-  const u = (res as { usage?: { prompt_tokens?: number; completion_tokens?: number } })?.usage;
-  return { input: u?.prompt_tokens ?? null, output: u?.completion_tokens ?? null };
+  const u = (res as { usage?: { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number } })?.usage;
+  return { input: u?.prompt_tokens ?? u?.input_tokens ?? null, output: u?.completion_tokens ?? u?.output_tokens ?? null };
 }
 
 type Call = (model: string, messages: ChatMessage[], maxTokens: number, temperature: number) => Promise<unknown>;
@@ -151,13 +163,9 @@ export function createLlm(env: LlmEnv, onCall?: () => void, timeoutMs?: number):
       (model, messages, maxTokens, temperature) =>
         ai.run(
           model as Parameters<Ai["run"]>[0],
-          {
-            messages,
-            max_tokens: maxTokens,
-            max_completion_tokens: maxTokens,
-            temperature,
-            ...modelOptions(model),
-          } as never,
+          (usesResponsesApi(model)
+            ? { input: messages, max_output_tokens: maxTokens, temperature, ...modelOptions(model) }
+            : { messages, max_tokens: maxTokens, max_completion_tokens: maxTokens, temperature, ...modelOptions(model) }) as never,
         ),
       onCall,
       timeoutMs,
