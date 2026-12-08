@@ -23,15 +23,16 @@ export const test = base.extend<{ hits: { page: string; ref?: string }[] }>({
 });
 export { expect };
 
-/** The page must never scroll sideways (a bug that happened twice). */
+/**
+ * The page must never be wider than the screen (a bug that came back twice). Checks the content
+ * width itself: hiding the scrollbar with CSS is not enough, phones can still be dragged sideways.
+ */
 export async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(() => {
-    window.scrollTo(10_000, window.scrollY);
-    const x = window.scrollX;
-    window.scrollTo(0, window.scrollY);
-    return x;
-  });
-  expect(overflow, "horizontal scroll").toBe(0);
+  const { scroll, client } = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  expect(scroll, "page wider than the screen").toBeLessThanOrEqual(client);
 }
 
 export async function openHome(page: Page, lang: "pt-BR" | "en" = "pt-BR") {
