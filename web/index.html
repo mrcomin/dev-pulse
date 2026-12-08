@@ -77,6 +77,46 @@
       </form>
     </dialog>
 
+    <dialog id="waitlist" aria-labelledby="wl-title">
+      <form class="wl-inner" novalidate>
+        <header>
+          <h2 id="wl-title"></h2>
+          <p class="help" id="wl-intro"></p>
+        </header>
+        <div class="wl-body">
+          <label class="field">
+            <span id="wl-email-label"></span>
+            <input type="email" name="email" autocomplete="email" maxlength="254" required />
+          </label>
+          <fieldset class="field wl-join-only">
+            <legend id="wl-channel-label"></legend>
+            <div class="seg-choice" data-name="channel"></div>
+          </fieldset>
+          <fieldset class="field wl-join-only">
+            <legend id="wl-audience-label"></legend>
+            <div class="seg-choice" data-name="audience"></div>
+          </fieldset>
+          <p class="note wl-join-only" id="wl-techs"></p>
+          <!-- Honeypot: invisible to people, bots fill it. -->
+          <div class="hp" aria-hidden="true">
+            <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+          </div>
+          <label class="consent wl-join-only">
+            <input type="checkbox" name="consent" />
+            <span id="wl-consent"></span>
+          </label>
+          <p class="wl-msg" role="status" aria-live="polite"></p>
+        </div>
+        <footer>
+          <button type="button" class="link-btn" id="wl-mode"></button>
+          <div class="wl-actions">
+            <button type="button" class="ghost-btn" id="wl-close"></button>
+            <button type="submit" class="btn-primary" id="wl-submit"></button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
+
     <template id="card-tpl">
       <article class="card">
         <div class="card-top">
