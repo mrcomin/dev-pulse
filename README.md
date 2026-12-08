@@ -212,6 +212,8 @@ Set these repository secrets once (Settings → Secrets and variables → Action
 - `CLOUDFLARE_ACCOUNT_ID`
 - `ADMIN_TOKEN`
 
+**Alerts:** every day at 08:15 (São Paulo), `.github/workflows/alert.yml` checks the site and the agent. It looks at the scheduled steps, failed or unfinished runs, failing feeds and the LLM fallback rate. If anything is wrong, it opens or updates a GitHub issue labeled `agent-alert` and assigns it to the owner, which sends an e-mail. It closes the issue by itself once checks pass again.
+
 **Operations (one click):** Actions → **ops** → *Run workflow*. Choose one of:
 - `enrich`
 - `requeue-and-enrich`

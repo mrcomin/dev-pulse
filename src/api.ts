@@ -336,9 +336,28 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
                 GROUP_CONCAT(DISTINCT model) AS models
            FROM items WHERE enrich_source IN ('llm', 'llm-repaired') AND enriched_at >= ?`,
       ).bind(new Date(Date.now() - 86_400_000).toISOString()).first();
+      // What happened in the last 24 h — used by the daily alert workflow (counts only).
+      const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
+      const runs24 = await env.DB.prepare(
+        `SELECT COUNT(*) AS total,
+                SUM(CASE WHEN finished_at IS NULL THEN 1 ELSE 0 END) AS unfinished,
+                SUM(CASE WHEN error IS NOT NULL AND error NOT LIKE 'deferred:%' THEN 1 ELSE 0 END) AS failed,
+                SUM(CASE WHEN step NOT LIKE 'manual:%' THEN 1 ELSE 0 END) AS scheduled,
+                MAX(finished_at) AS last_finished_at
+           FROM runs WHERE started_at >= ?`,
+      ).bind(dayAgo).first();
+      const items24 = await env.DB.prepare(
+        `SELECT COALESCE(enrich_source, 'pending') AS k, COUNT(*) AS n FROM items WHERE enriched_at >= ? GROUP BY 1`,
+      ).bind(dayAgo).all<{ k: string; n: number }>();
+      const feedStatus = await env.DB.prepare(`SELECT last_status AS k, COUNT(*) AS n FROM feed_health GROUP BY 1`).all<{ k: string; n: number }>();
       return json({
         sources: SOURCES.length,
         llm: { provider: env.LLM_PROVIDER ?? "workers-ai", model: env.LLM_MODEL ?? null },
+        last24h: {
+          runs: runs24,
+          items: Object.fromEntries(items24.results.map((r) => [r.k, r.n])),
+          feeds: Object.fromEntries(feedStatus.results.map((r) => [r.k, r.n])),
+        },
         enrichErrorKinds: kinds.results,
         llmLast24h: perf,
         runs: runs.results,

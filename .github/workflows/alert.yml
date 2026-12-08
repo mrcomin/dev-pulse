@@ -1,0 +1,113 @@
+name: alert
+
+# Daily check after the 07:00–07:50 (BRT) pipeline. If something is wrong, opens (or updates) a
+# GitHub issue labeled "agent-alert" and assigns the repo owner, so GitHub e-mails them.
+# When everything is healthy again, the open alert is closed automatically.
+# The issue is public: it contains counts and check names only, never error messages or data.
+on:
+  schedule:
+    - cron: "15 11 * * *" # 08:15 America/Sao_Paulo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: alert
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SITE: https://dev-pulse.mrclab.workers.dev
+      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Check the agent
+        id: check
+        shell: bash
+        run: |
+          set -uo pipefail
+          problems=()
+
+          code() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@"; }
+          [ "$(code "$SITE/")" = "200" ] || problems+=("Site home page is not returning 200")
+          [ "$(code "$SITE/api/items?days=7")" = "200" ] || problems+=("Public API /api/items is not returning 200")
+
+          h=$(curl -sS --fail --max-time 30 -H "Authorization: Bearer $ADMIN_TOKEN" "$SITE/api/admin/health" || echo "")
+          if [ -z "$h" ]; then
+            problems+=("Admin health endpoint unreachable (check the deploy and ADMIN_TOKEN)")
+          else
+            scheduled=$(echo "$h" | jq '.last24h.runs.scheduled // 0')
+            failed=$(echo "$h" | jq '.last24h.runs.failed // 0')
+            unfinished=$(echo "$h" | jq '.last24h.runs.unfinished // 0')
+            ok=$(echo "$h" | jq '.last24h.feeds.ok // 0')
+            bad=$(echo "$h" | jq '.last24h.feeds.error // 0')
+            llm=$(echo "$h" | jq '(.last24h.items.llm // 0) + (.last24h.items["llm-repaired"] // 0)')
+            fb=$(echo "$h" | jq '.last24h.items.fallback // 0')
+
+            [ "$scheduled" -ge 6 ] || problems+=("Only $scheduled of the 6 scheduled pipeline steps ran in the last 24 h")
+            [ "$failed" -eq 0 ] || problems+=("$failed pipeline step(s) failed in the last 24 h")
+            [ "$unfinished" -le 0 ] || problems+=("$unfinished pipeline step(s) never finished (crash or CPU/time limit?)")
+            [ "$bad" -le 5 ] || problems+=("$bad of $((ok + bad)) feeds are failing")
+            total=$((llm + fb))
+            if [ "$total" -ge 5 ] && [ $((fb * 100 / total)) -gt 20 ]; then
+              problems+=("$fb of $total items in the last 24 h fell back to heuristics (LLM failing? model retired? quota?)")
+            fi
+            {
+              echo "| Check | Value |"
+              echo "|---|---|"
+              echo "| Scheduled steps (24 h) | $scheduled |"
+              echo "| Failed / unfinished steps | $failed / $unfinished |"
+              echo "| Feeds ok / failing | $ok / $bad |"
+              echo "| Items with AI / fallback (24 h) | $llm / $fb |"
+            } > summary.md
+          fi
+
+          if [ ${#problems[@]} -eq 0 ]; then
+            echo "healthy=true" >> "$GITHUB_OUTPUT"
+            echo "✅ DevPulse is healthy" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "healthy=false" >> "$GITHUB_OUTPUT"
+            printf -- '- %s\n' "${problems[@]}" > problems.md
+            { echo "### ❌ Problems"; cat problems.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [ -f summary.md ] && cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Open or update the alert issue
+        if: steps.check.outputs.healthy == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh label create agent-alert --color d73a4a --description "Automatic alert from the daily health check" --force >/dev/null
+          {
+            echo "The daily health check ($(date -u +'%Y-%m-%d %H:%M') UTC) found problems:"
+            echo
+            cat problems.md
+            echo
+            [ -f summary.md ] && cat summary.md
+            echo
+            echo "Details (token required): \`GET /api/admin/health\` or **Actions → ops → health**."
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > body.md
+          existing=$(gh issue list --label agent-alert --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "DevPulse health check failed" --label agent-alert --assignee "$OWNER" --body-file body.md
+          fi
+
+      - name: Close the alert when healthy again
+        if: steps.check.outputs.healthy == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for n in $(gh issue list --label agent-alert --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "✅ Recovered: the daily health check passed on $(date -u +'%Y-%m-%d %H:%M') UTC."
+          done
