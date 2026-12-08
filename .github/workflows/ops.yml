@@ -65,6 +65,7 @@ jobs:
           fi
 
           if [ "$ACTION" = "ask-check" ]; then
+            summary "Detail (AI question): $(api -X POST "$SITE/api/admin/ask" -H 'content-type: application/json' -d '{"question":"Quais as novidades de IA esta semana?","lang":"pt-BR"}' | jq -c '{failure, model, insufficient, related: (.related | length), tokens, raw}')"
             summary "| Question | Understood | Retrieved | Answered | Sources | Why not |"
             summary "|---|---|---|---|---|---|"
             while IFS='|' read -r lang q; do

@@ -302,14 +302,25 @@ export async function answerQuestion(env: RetrievalEnv, llm: LlmClient, input: A
   let result: AskAnswer = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: "no_items" };
   let model: string | null = null;
   let tokens = { input: 0, output: 0 };
+  let raw = "";
   if (items.length) {
-    const res = await llm.chat(buildAskMessages(input.question, input.lang, items), { maxTokens: 700, temperature: 0.2 });
-    model = res.model;
-    tokens = { input: res.inputTokens ?? 0, output: res.outputTokens ?? 0 };
-    try {
-      result = validateAnswer(extractJson(res.text), items);
-    } catch {
-      result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: "invalid_output" };
+    const messages = buildAskMessages(input.question, input.lang, items);
+    // One repair round, like the enrichment step: show the model its invalid output and the error.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await llm.chat(messages, { maxTokens: 700, temperature: 0.2 });
+      model = res.model;
+      tokens = { input: tokens.input + (res.inputTokens ?? 0), output: tokens.output + (res.outputTokens ?? 0) };
+      raw = res.text;
+      try {
+        result = validateAnswer(extractJson(res.text), items);
+        break;
+      } catch (e) {
+        result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: "invalid_output" };
+        messages.push(
+          { role: "assistant", content: res.text.slice(0, 3000) },
+          { role: "user", content: `That was not valid JSON (${e instanceof Error ? e.message.slice(0, 120) : "parse error"}). Reply again with only the JSON object; use \\n for line breaks inside the "answer" string.` },
+        );
+      }
     }
     if (result.insufficient) result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: result.failure };
   }
@@ -324,6 +335,8 @@ export async function answerQuestion(env: RetrievalEnv, llm: LlmClient, input: A
     suspicious,
     model,
     tokens,
+    /** Raw model text, only when it could not be parsed (admin/eval only; never sent to visitors). */
+    raw: result.failure === "invalid_output" ? raw.slice(0, 1500) : undefined,
     promptVersion: ASK_PROMPT_VERSION,
     latencyMs: Date.now() - started,
   };
