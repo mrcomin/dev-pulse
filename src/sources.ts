@@ -61,7 +61,7 @@ export const SOURCES: Source[] = [
   // QA
   { id: "playwright-releases", name: "Playwright releases", url: gh("microsoft/playwright"), area: "qa", techs: ["playwright"] },
   { id: "cypress-releases", name: "Cypress releases", url: gh("cypress-io/cypress"), area: "qa", techs: ["cypress"] },
-  { id: "selenium-blog", name: "Selenium Blog", url: "https://www.selenium.dev/blog/index.xml", area: "qa", techs: ["selenium"] },
+  { id: "selenium-releases", name: "Selenium releases", url: gh("SeleniumHQ/selenium"), area: "qa", techs: ["selenium"] },
   { id: "vitest-releases", name: "Vitest releases", url: gh("vitest-dev/vitest"), area: "qa", techs: ["jest-vitest"] },
   { id: "k6-releases", name: "k6 releases", url: gh("grafana/k6"), area: "qa", techs: ["k6"] },
 
@@ -82,7 +82,7 @@ export const SOURCES: Source[] = [
 
   // Security
   { id: "github-security", name: "GitHub Security Blog", url: "https://github.blog/security/feed/", area: "security", techs: ["appsec", "supply-chain"] },
-  { id: "owasp-blog", name: "OWASP", url: "https://owasp.org/feed.xml", area: "security", techs: ["appsec"] },
+  { id: "google-security", name: "Google Online Security Blog", url: "https://security.googleblog.com/feeds/posts/default", area: "security", techs: ["appsec", "cve"] },
 ];
 
 /**

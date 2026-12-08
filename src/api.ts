@@ -163,7 +163,27 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
       const counts = await env.DB.prepare(
         `SELECT status, enrich_source, COUNT(*) AS n FROM items GROUP BY status, enrich_source`,
       ).all();
-      return json({ sources: SOURCES.length, runs: runs.results, feeds: feeds.results, items: counts.results });
+      // Why items fell back to heuristics (e.g. model unavailable, quota, invalid JSON).
+      const errors = await env.DB.prepare(
+        `SELECT substr(error, 1, 200) AS error, model, COUNT(*) AS n FROM items
+          WHERE error IS NOT NULL GROUP BY 1, 2 ORDER BY n DESC LIMIT 5`,
+      ).all();
+      return json({
+        sources: SOURCES.length,
+        llm: { provider: env.LLM_PROVIDER ?? "workers-ai", model: env.LLM_MODEL ?? null },
+        runs: runs.results,
+        feeds: feeds.results,
+        items: counts.results,
+        enrichErrors: errors.results,
+      });
+    }
+
+    // Send items that fell back to heuristics through the LLM again (e.g. after fixing the model).
+    if (req.method === "POST" && path === "/api/admin/requeue") {
+      const r = await env.DB.prepare(
+        `UPDATE items SET status = 'pending', attempts = 0, error = NULL WHERE enrich_source = 'fallback'`,
+      ).run();
+      return json({ requeued: r.meta.changes ?? 0 });
     }
 
     // Manual run of one cron step: POST /api/admin/run?slice=0|1|2  (omit slice = enrich only)

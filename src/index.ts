@@ -19,7 +19,7 @@ export default {
     return env.ASSETS.fetch(req);
   },
 
-  /** Cron: 07:00, 07:10, 07:20, 07:30 (America/Sao_Paulo). */
+  /** Cron: every 10 minutes from 07:00 to 07:50 (America/Sao_Paulo). */
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const minute = new Date(controller.scheduledTime).getUTCMinutes();
     const { slice, label } = stepForMinute(minute);

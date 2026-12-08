@@ -10,12 +10,12 @@ directory = "./web"
 binding = "ASSETS"
 
 # Daily pipeline at 07:00 America/Sao_Paulo (= 10:00 UTC; Brazil has no DST).
-# The free plan caps each invocation at 50 subrequests, so the run is split
-# into 4 short steps, 10 minutes apart:
-#   07:00, 07:10, 07:20 -> ingest one slice of feeds + enrich a batch with the LLM
-#   07:30              -> enrich whatever is still pending
+# The free plan caps each invocation at 50 subrequests (feed fetches AND AI calls),
+# so the run is split into 6 short steps, 10 minutes apart:
+#   07:00, 07:10, 07:20 -> ingest one slice of feeds + enrich what the budget allows
+#   07:30, 07:40, 07:50 -> enrich whatever is still pending
 [triggers]
-crons = ["0,10,20,30 10 * * *"]
+crons = ["0,10,20,30,40,50 10 * * *"]
 
 # Free LLM: Workers AI (no API key, free daily allowance).
 [ai]
@@ -30,11 +30,14 @@ migrations_dir = "migrations"
 [vars]
 # workers-ai (default, free) | openai-compatible (Groq, Gemini OpenAI endpoint, OpenRouter, Ollama...)
 LLM_PROVIDER = "workers-ai"
-LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8"
+# Comma-separated: if a model is deprecated or missing, the next one is used.
+LLM_MODEL = "@cf/google/gemma-4-26b-a4b-it,@cf/mistralai/mistral-small-3.1-24b-instruct"
 # Only used when LLM_PROVIDER = "openai-compatible", e.g. https://api.groq.com/openai/v1
 LLM_BASE_URL = ""
-# Max LLM calls per cron step (keeps us under the subrequest cap and free quota)
+# Max items sent to the LLM per cron step
 ENRICH_BATCH_SIZE = "20"
+# Subrequest budget per invocation (free plan hard cap is 50; keep a margin)
+MAX_SUBREQUESTS = "45"
 # Ignore feed entries older than this on first sight (avoids backfilling years of releases)
 MAX_ITEM_AGE_DAYS = "4"
 # Max new entries taken from a single feed per run

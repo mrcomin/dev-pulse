@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { AREA_IDS, KINDS, TECH_IDS, taxonomyForPrompt, type Kind } from "./taxonomy";
-import type { ChatMessage, LlmClient } from "./llm";
+import { RetryLaterError, type ChatMessage, type LlmClient } from "./llm";
 
 /** Bump this whenever the prompt changes: every item stores the version that produced it. */
-export const PROMPT_VERSION = "enrich-v1";
+export const PROMPT_VERSION = "enrich-v2";
 
 export interface RawItem {
   title: string;
@@ -166,7 +166,11 @@ export function fallbackEnrichment(item: RawItem): Enrichment {
   };
 }
 
-/** One item -> structured, bilingual enrichment. Validate, retry once with the error, then fall back. */
+/**
+ * One item -> structured, bilingual enrichment. Validate, retry once with the error, then fall back.
+ * A RetryLaterError (subrequest cap, rate limit, daily quota) is re-thrown: the caller keeps the
+ * item pending for a later step instead of storing a heuristic result.
+ */
 export async function enrichItem(llm: LlmClient, item: RawItem): Promise<EnrichOutcome> {
   const messages = buildMessages(item);
   let inputTokens = 0;
@@ -204,7 +208,9 @@ export async function enrichItem(llm: LlmClient, item: RawItem): Promise<EnrichO
         );
       }
     } catch (e) {
+      if (e instanceof RetryLaterError) throw e;
       lastError = e instanceof Error ? e.message : String(e);
+      break; // the call itself failed (not the output): repeating it would only waste a subrequest
     }
   }
 
