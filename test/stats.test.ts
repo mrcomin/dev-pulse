@@ -52,3 +52,11 @@ describe("pricing", () => {
     expect(Math.round(neurons("@cf/google/gemma-4-26b-a4b-it", { input: 2100, output: 640 })!)).toBe(37);
   });
 });
+
+describe("faithfulness schemas", () => {
+  it("accepts judge and faithfulness summaries", () => {
+    expect(SUMMARIES.faith.safeParse({ cases: 23, judged: 21, claims: 90, counts: { supported: 80, background: 4, unsupported: 5, contradicted: 1 }, faithfulness: 0.93, fullyFaithful: 16, judgeErrors: 0 }).success).toBe(true);
+    expect(SUMMARIES.judge.safeParse({ caught: { pass: 9, total: 10 }, falseAlarms: { fail: 0, total: 6 }, invalid: 0 }).success).toBe(true);
+    expect(EvalPost.safeParse({ suite: "faith", summary: {} }).success).toBe(true);
+  });
+});

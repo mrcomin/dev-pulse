@@ -19,6 +19,8 @@ export interface Env extends LlmEnv {
   MAX_SUBREQUESTS?: string;
   VECTORS?: Vectorize;
   DEDUP_THRESHOLD?: string;
+  /** Model for the faithfulness judge (default: src/judge.ts). */
+  JUDGE_MODEL?: string;
 }
 
 export const INGEST_SLICES = 3;

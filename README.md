@@ -63,6 +63,8 @@ When a step hits a temporary limit (subrequest cap, rate limit, daily quota), th
 
 **Live version:** [dev-pulse.mrclab.workers.dev/#/quality](https://dev-pulse.mrclab.workers.dev/#/quality) shows the latest production evals, their history, the model comparison, the daily AI budget and the pipeline health. Every production eval run is recorded by CI (`evals/publish.ts` → `POST /api/admin/evals`, validated per suite; only aggregates are public).
 
+**Faithfulness (LLM-as-judge):** a judge from another model family (Qwen3 30B; the writer is Gemma 4) splits each brief into atomic claims and labels them *supported*, *background*, *unsupported* or *contradicted* against the source (`src/judge.ts`). The judge is only trusted after its own calibration: 16 briefs, 10 of them with one planted error (wrong version or number, invented feature/date/effect, reversed change, changed severity, and a prompt injection asking it to approve everything). A catch only counts when the flagged claim is the planted one (`evals/judge.jsonl`, `npm run eval:judge`); the briefs' score comes from `npm run eval:faith`.
+
 **Eval-gated PRs:** a PR that touches prompts, models or retrieval is uploaded as a preview Worker version; the three suites run on it and on production in the same job, the table is posted on the PR, and the PR fails on a regression (`.github/workflows/eval-gate.yml`, rules in `evals/gate.ts`). **Model comparison:** `npm run eval:models` / the `models` workflow ranks candidate models by quality × latency × cost in neurons.
 
 Measured against the production model with the 23-case golden set (`evals/golden.jsonl`, including 2 prompt-injection attempts). Full report: [`evals/report.md`](evals/report.md).
@@ -253,7 +255,7 @@ npm test
 ## Roadmap
 
 - [x] Semantic dedup across sources (embeddings + Cloudflare Vectorize), so the same news from 3 blogs becomes one card
-- [ ] LLM-as-judge eval for summary faithfulness (does the summary claim anything that is not in the source?)
+- [x] LLM-as-judge eval for summary faithfulness (does the summary claim anything that is not in the source?)
 - [x] "Ask the feed": RAG over the last 30 days ("what changed in .NET this month?")
 - [x] Eval-gated pull requests (preview version vs production, PR comment, block on regression)
 - [x] Model comparison by eval: quality × latency × cost

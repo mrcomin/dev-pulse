@@ -822,8 +822,9 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
 .q-section > h2 + p.q-muted { margin: -6px 0 14px; }
 .q-muted { color: var(--muted); }
 .q-small { font-size: 0.8rem; margin: 14px 0 0; }
+.q-small + .q-small { margin-top: 4px; }
 .q-meta { text-align: center; }
-.q-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.q-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
 .q-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
 .q-tile-label { font-size: 0.78rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .q-tile-value { font-size: 1.7rem; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }

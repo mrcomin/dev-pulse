@@ -5,7 +5,7 @@ name: eval-gate
 #   1. uploads the PR as a *preview version* of the Worker (not deployed; production is untouched)
 #   2. runs the three eval suites against production (main) and the preview, in the same job
 #   3. compares them (evals/gate.ts), comments the table on the PR, and fails on a regression
-# Cost: ~2 x 36 LLM calls (~1.8k Workers AI neurons) per run.
+# Cost: ~2 x 57 LLM calls (~2.4k Workers AI neurons) per run.
 on:
   pull_request:
     paths:
@@ -16,6 +16,8 @@ on:
       - "src/taxonomy.ts"
       - "src/prompt-version.ts"
       - "src/ask-version.ts"
+      - "src/judge.ts"
+      - "src/judge-version.ts"
       - "wrangler.toml"
       - "evals/**"
   workflow_dispatch:
@@ -81,13 +83,16 @@ jobs:
         env:
           DEVPULSE_URL: ${{ env.PROD }}
           EVAL_OUT: out/base
-        run: npm run eval && npm run eval:dedup && npm run eval:ask
+        run: |
+          npm run eval && npm run eval:dedup && npm run eval:ask
+          # The judge endpoint may not exist on main yet (first PR that adds it): then there is no baseline.
+          npm run eval:faith || echo "::notice::No faithfulness baseline on main"
 
       - name: Evals on this PR (preview)
         env:
           DEVPULSE_URL: ${{ steps.preview.outputs.url }}
           EVAL_OUT: out/pr
-        run: npm run eval && npm run eval:dedup && npm run eval:ask
+        run: npm run eval && npm run eval:dedup && npm run eval:ask && npm run eval:faith
 
       - name: Compare
         id: gate
