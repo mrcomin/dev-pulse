@@ -244,6 +244,8 @@ export function buildAskMessages(question: string, lang: "pt-BR" | "en", items: 
 export interface AskAnswer {
   answer: string;
   insufficient: boolean;
+  /** Why the answer is "not enough information" (admin/eval only, never shown to visitors). */
+  failure?: "no_items" | "invalid_output" | "model_insufficient" | "no_citations";
   sources: { n: number; id: string; title: string; source: string; url: string; publishedAt: string }[];
 }
 
@@ -277,6 +279,7 @@ export function validateAnswer(raw: unknown, items: ContextItem[]): AskAnswer {
   return {
     answer: text,
     insufficient,
+    failure: o.insufficient === true ? "model_insufficient" : cited.length === 0 ? "no_citations" : undefined,
     sources: insufficient
       ? []
       : cited.map((n) => {
@@ -296,7 +299,7 @@ export async function answerQuestion(env: RetrievalEnv, llm: LlmClient, input: A
   const { items, understood } = await retrieve(env, input.question, input.lang);
   const suspicious = looksLikeInjection(input.question);
 
-  let result: AskAnswer = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [] };
+  let result: AskAnswer = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: "no_items" };
   let model: string | null = null;
   let tokens = { input: 0, output: 0 };
   if (items.length) {
@@ -306,12 +309,16 @@ export async function answerQuestion(env: RetrievalEnv, llm: LlmClient, input: A
     try {
       result = validateAnswer(extractJson(res.text), items);
     } catch {
-      /* invalid output -> keep the safe default */
+      result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: "invalid_output" };
     }
-    if (result.insufficient) result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [] };
+    if (result.insufficient) result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: result.failure };
   }
   return {
     ...result,
+    // No direct answer, but the search found news: show them instead of a dead end.
+    related: result.insufficient
+      ? items.slice(0, 3).map((it) => ({ id: it.id, title: it.title, source: it.source, publishedAt: it.publishedAt }))
+      : [],
     understood,
     retrieved: items.length,
     suspicious,

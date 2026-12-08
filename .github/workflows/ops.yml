@@ -65,11 +65,11 @@ jobs:
           fi
 
           if [ "$ACTION" = "ask-check" ]; then
-            summary "| Question | Understood | Retrieved | Answered | Sources |"
-            summary "|---|---|---|---|---|"
+            summary "| Question | Understood | Retrieved | Answered | Sources | Why not |"
+            summary "|---|---|---|---|---|---|"
             while IFS='|' read -r lang q; do
               r=$(api -X POST "$SITE/api/admin/ask" -H 'content-type: application/json' -d "$(jq -nc --arg q "$q" --arg l "$lang" '{question:$q, lang:$l}')")
-              summary "| $q | $(echo "$r" | jq -c .understood) | $(echo "$r" | jq .retrieved) | $(echo "$r" | jq 'if .insufficient then "no" else "yes" end') | $(echo "$r" | jq '.sources | length') |"
+              summary "| $q | $(echo "$r" | jq -c .understood) | $(echo "$r" | jq .retrieved) | $(echo "$r" | jq 'if .insufficient then "no" else "yes" end') | $(echo "$r" | jq '.sources | length') | $(echo "$r" | jq -r '.failure // "-"') |"
             done <<'Q'
           pt-BR|Quais as novidades de IA esta semana?
           pt-BR|Teve alguma falha de segurança importante?

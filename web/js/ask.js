@@ -3,7 +3,7 @@
 
 const ITEM_HREF = (id) => `#/item/${encodeURIComponent(id)}`;
 
-export function createAsk({ getStrings, getLang, getFavTechNames, onUpdate }) {
+export function createAsk({ getStrings, getLang, getSuggestions, onUpdate }) {
   const state = { question: "", loading: false, result: null, error: null, lastAsked: "" };
   const s = () => getStrings().ask;
 
@@ -73,6 +73,20 @@ export function createAsk({ getStrings, getLang, getFavTechNames, onUpdate }) {
         box.append(p);
       }
     }
+    if (result.insufficient && result.related?.length) {
+      const h = Object.assign(document.createElement("h3"), { textContent: s().related });
+      const ul = document.createElement("ul");
+      ul.className = "ask-sources ask-related";
+      for (const it of result.related) {
+        const li = document.createElement("li");
+        li.append(
+          Object.assign(document.createElement("a"), { href: ITEM_HREF(it.id), textContent: it.title }),
+          Object.assign(document.createElement("span"), { textContent: ` — ${it.source}` }),
+        );
+        ul.append(li);
+      }
+      box.append(h, ul);
+    }
     if (result.sources?.length) {
       const h = Object.assign(document.createElement("h3"), { textContent: s().sources });
       const ol = document.createElement("ol");
@@ -122,8 +136,7 @@ export function createAsk({ getStrings, getLang, getFavTechNames, onUpdate }) {
 
     const chips = document.createElement("div");
     chips.className = "ask-suggestions";
-    const favs = getFavTechNames();
-    const suggestions = [favs[0] ? t.suggestTech(favs[0]) : t.suggest[0], t.suggest[1], t.suggest[2]];
+    const suggestions = getSuggestions();
     for (const q of suggestions) {
       const b = Object.assign(document.createElement("button"), { type: "button", textContent: q, disabled: state.loading });
       b.addEventListener("click", () => ask(q));
