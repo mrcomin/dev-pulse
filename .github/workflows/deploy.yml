@@ -65,6 +65,16 @@ jobs:
           fi
           sed -i "s/REPLACE_WITH_YOUR_D1_DATABASE_ID/$id/" wrangler.toml
 
+      # Needs the token permission "Account · Vectorize · Edit".
+      - name: Ensure the Vectorize index exists
+        run: |
+          if npx wrangler vectorize get dev-pulse-items >/dev/null 2>&1; then
+            echo "Vectorize index already exists"
+          else
+            npx wrangler vectorize create dev-pulse-items --dimensions=1024 --metric=cosine \
+              || { echo "::error::Could not create the Vectorize index. Add 'Account · Vectorize · Edit' to CLOUDFLARE_API_TOKEN."; exit 1; }
+          fi
+
       - name: Apply database migrations
         run: npx wrangler d1 migrations apply dev-pulse --remote
 

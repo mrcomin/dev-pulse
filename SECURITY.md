@@ -41,7 +41,7 @@ Please use **GitHub → Security → Report a vulnerability** (private vulnerabi
 | **Leaked secrets** | Secrets live only in Cloudflare (`wrangler secret put`). `.dev.vars` is git-ignored. No keys are needed for the default LLM. | `.gitignore` |
 | **Over-privileged CI** | Every workflow token is read-only and credentials are not persisted after checkout. | `.github/workflows/` |
 | **Secrets leaking from CI** | Cloudflare and admin secrets are only used by `deploy` and `ops`. These run on `main`, never for pull requests, so forks can't read them. Secrets reach the shell through `env`, never interpolated into commands. The `ops` logs are public on a public repo, so they show counts only, never error details. | `.github/workflows/deploy.yml`, `ops.yml` |
-| **Over-scoped deploy token** | The Cloudflare API token is limited to Workers Scripts and D1 on one account, and the D1 id is resolved at deploy time instead of being committed. | `README.md` |
+| **Over-scoped deploy token** | The Cloudflare API token is limited to Workers Scripts, D1 and Vectorize on one account, and the D1 id is resolved at deploy time instead of being committed. | `README.md` |
 
 All of the above is covered by tests in `test/security.test.ts`.
 

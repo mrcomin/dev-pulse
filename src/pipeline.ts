@@ -1,6 +1,10 @@
 import { canonicalUrl, itemId, parseFeed, readLimited } from "./feeds";
 import { enrichItem, PROMPT_VERSION } from "./enrich";
 import { fetchArticleText, shouldFetchPage } from "./article";
+import {
+  assignClusters, DEFAULT_THRESHOLD, EMBED_MODEL, embeddingText, readEmbeddings, VECTOR_RETENTION_DAYS,
+  type Neighbor,
+} from "./dedup";
 import { createLlm, RetryLaterError, type LlmEnv } from "./llm";
 import { sourcesForSlice, type Source } from "./sources";
 
@@ -12,6 +16,8 @@ export interface Env extends LlmEnv {
   MAX_ITEM_AGE_DAYS?: string;
   MAX_ITEMS_PER_FEED?: string;
   MAX_SUBREQUESTS?: string;
+  VECTORS?: Vectorize;
+  DEDUP_THRESHOLD?: string;
 }
 
 export const INGEST_SLICES = 3;
@@ -50,6 +56,8 @@ export interface StepReport {
   outputTokens: number;
   subrequests: number;
   deferred: number;
+  clustered: number;
+  duplicates: number;
   note?: string;
 }
 
@@ -224,6 +232,85 @@ async function enrichPending(env: Env, limit: number, budget: Budget, report: St
   }
 }
 
+interface ClusterRow {
+  id: string; title_en: string; summary_en: string; published_at: string;
+}
+
+/**
+ * Embeds freshly enriched items and links duplicates (see src/dedup.ts).
+ * Cost per batch: 1 embedding call + 1 Vectorize query per item + 1 upsert (+1 retention delete).
+ * Skipped when the VECTORS binding isn't configured (e.g. local dev).
+ */
+async function clusterPending(env: Env, budget: Budget, report: StepReport) {
+  if (!env.VECTORS || !env.AI) return;
+  const limit = Math.min(20, budget.remaining - 3);
+  if (limit <= 0) return;
+
+  const { results: rows } = await env.DB.prepare(
+    `SELECT id, title_en, summary_en, published_at FROM items
+      WHERE status IN ('done', 'refresh') AND relevant = 1 AND embedded_at IS NULL AND title_en IS NOT NULL
+      ORDER BY published_at ASC LIMIT ?`,
+  ).bind(limit).all<ClusterRow>();
+
+  if (rows.length) {
+    budget.spend();
+    const vectors = readEmbeddings(await env.AI.run(EMBED_MODEL as Parameters<Ai["run"]>[0], { text: rows.map(embeddingText) } as never));
+
+    // Nearest stored neighbors for each item, then resolve their cluster and date from D1.
+    const raw = new Map<string, { id: string; score: number }[]>();
+    for (let i = 0; i < rows.length; i++) {
+      budget.spend();
+      const res = await env.VECTORS.query(vectors[i]!, { topK: 5 });
+      raw.set(rows[i]!.id, res.matches.map((m) => ({ id: m.id, score: m.score })));
+    }
+    const ids = [...new Set([...raw.values()].flat().map((m) => m.id))];
+    const info = new Map<string, { title: string; publishedAt: string; clusterId: string }>();
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
+      const { results } = await env.DB.prepare(
+        `SELECT id, title_en, published_at, COALESCE(cluster_id, id) AS cluster_id FROM items WHERE id IN (${chunk.map(() => "?").join(",")})`,
+      ).bind(...chunk).all<{ id: string; title_en: string; published_at: string; cluster_id: string }>();
+      for (const r of results) info.set(r.id, { title: r.title_en, publishedAt: r.published_at, clusterId: r.cluster_id });
+    }
+    const neighbors = new Map<string, Neighbor[]>();
+    for (const [id, matches] of raw) {
+      neighbors.set(id, matches.flatMap((m) => {
+        const i = info.get(m.id);
+        return i ? [{ id: m.id, score: m.score, ...i }] : [];
+      }));
+    }
+
+    const threshold = Number(env.DEDUP_THRESHOLD) || DEFAULT_THRESHOLD;
+    const batch = rows.map((r, i) => ({ id: r.id, title: r.title_en, publishedAt: r.published_at, vector: vectors[i]! }));
+    const assignments = assignClusters(batch, neighbors, threshold);
+
+    budget.spend();
+    await env.VECTORS.upsert(batch.map((b) => ({ id: b.id, values: b.vector, metadata: { publishedAt: b.publishedAt } })));
+    const now = new Date().toISOString();
+    await env.DB.batch(assignments.map((a) =>
+      env.DB.prepare(`UPDATE items SET cluster_id = ?, similarity = ?, embedded_at = ? WHERE id = ?`)
+        .bind(a.clusterId, a.similarity, now, a.id),
+    ));
+    report.clustered += assignments.length;
+    report.duplicates += assignments.filter((a) => a.clusterId !== a.id).length;
+  }
+
+  // Retention: drop vectors older than VECTOR_RETENTION_DAYS (they can no longer match new items anyway).
+  if (budget.remaining >= 1) {
+    const cutoff = new Date(Date.now() - VECTOR_RETENTION_DAYS * 86_400_000).toISOString();
+    const { results: old } = await env.DB.prepare(
+      `SELECT id FROM items WHERE embedded_at IS NOT NULL AND vector_deleted_at IS NULL AND published_at < ? LIMIT 200`,
+    ).bind(cutoff).all<{ id: string }>();
+    if (old.length) {
+      budget.spend();
+      await env.VECTORS.deleteByIds(old.map((o) => o.id));
+      await env.DB.prepare(
+        `UPDATE items SET vector_deleted_at = ? WHERE id IN (${old.map(() => "?").join(",")})`,
+      ).bind(new Date().toISOString(), ...old.map((o) => o.id)).run();
+    }
+  }
+}
+
 /**
  * One cron step. `slice` = which group of feeds to ingest (or null to only enrich).
  * Every step is logged in the `runs` table.
@@ -237,7 +324,7 @@ export async function runStep(
   const now = new Date();
   const report: StepReport = {
     step: label, feedsOk: 0, feedsFailed: 0, itemsNew: 0, itemsEnriched: 0,
-    itemsFallback: 0, itemsSkipped: 0, inputTokens: 0, outputTokens: 0, subrequests: 0, deferred: 0,
+    itemsFallback: 0, itemsSkipped: 0, inputTokens: 0, outputTokens: 0, subrequests: 0, deferred: 0, clustered: 0, duplicates: 0,
   };
   const budget = new Budget(num(env.MAX_SUBREQUESTS, 45));
   // Housekeeping: rate-limit records older than a day are no longer needed.
@@ -262,6 +349,7 @@ export async function runStep(
     }
     const deadline = opts.maxMs ? now.getTime() + opts.maxMs : undefined;
     await enrichPending(env, opts.limit ?? num(env.ENRICH_BATCH_SIZE, 20), budget, report, deadline);
+    await clusterPending(env, budget, report);
   } catch (e) {
     error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
   }

@@ -90,6 +90,10 @@ const out = {
     },
     readFullPage: true,
     aiGenerated: true,
+    // Demo of de-duplication: a couple of stories reported by more than one source.
+    alsoIn: i === 0 ? [{ id: "demo-x1", source: "Microsoft Developer Blogs", url: "https://devblogs.microsoft.com/" }]
+      : i === 10 ? [{ id: "demo-x2", source: "Google AI Blog", url: "https://blog.google/" }, { id: "demo-x3", source: "Ollama releases", url: "https://github.com/ollama/ollama/releases" }]
+      : [],
   })),
 };
 

@@ -2,7 +2,7 @@ name: eval
 
 # Runs the golden-set evals against the production model (nothing is stored)
 # and shows the scorecard in the job summary. The report is also kept as an artifact.
-# Cost: ~23 LLM calls (~600 Workers AI neurons).
+# Cost: ~23 LLM calls (~600 Workers AI neurons) + one embedding call for the dedup pairs.
 on:
   workflow_dispatch:
 
@@ -33,10 +33,17 @@ jobs:
           DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           EVAL_CONCURRENCY: "2"
+      - name: Run dedup eval
+        if: always()
+        run: npm run eval:dedup
+        env:
+          DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
       - name: Scorecard
         if: always()
         run: |
           if [ -f evals/report.md ]; then cat evals/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f evals/dedup-report.md ]; then cat evals/dedup-report.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -44,4 +51,5 @@ jobs:
           path: |
             evals/report.md
             evals/results.json
+            evals/dedup-report.md
           if-no-files-found: ignore

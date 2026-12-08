@@ -162,6 +162,12 @@ function card(item, { featured = false } = {}) {
   if (!item.techs.length) techs.remove();
 
   $(".source", node).textContent = item.source;
+  const more = item.alsoIn?.length ?? 0;
+  const moreEl = $(".more-sources", node);
+  if (more) {
+    moreEl.textContent = ` ${t().moreSources(more)}`;
+    moreEl.title = item.alsoIn.map((a) => a.source).join(", ");
+  } else moreEl.remove();
   const time = $("time", node);
   time.dateTime = item.publishedAt;
   time.textContent = ago(item.publishedAt);
@@ -432,10 +438,17 @@ function renderDetail(root, id) {
   const cta = el("a", { className: "btn-primary btn-source", href: safeHref(item.url), target: "_blank", rel: "noopener noreferrer" },
     el("span", { textContent: t().readOriginal }), el("span", { textContent: "↗", ariaHidden: "true" }));
   const fromFeed = full && full.readFullPage === false && points.length ? ` ${t().briefFromFeed}` : "";
+  const others = (full?.alsoIn ?? item.alsoIn ?? []).filter((o) => /^https?:\/\//i.test(o.url));
+  const alsoBox = others.length
+    ? el("div", { className: "also-in" },
+        el("span", { textContent: `${t().alsoIn}:` }),
+        ...others.map((o) => el("a", { href: safeHref(o.url), target: "_blank", rel: "noopener noreferrer", textContent: `${o.source} ↗` })))
+    : null;
   article.append(
     el("div", { className: "source-box" },
       cta,
       el("p", { className: "source-url", textContent: host }),
+      alsoBox,
       el("p", { className: "note", textContent: t().sourceNote(item.source) + fromFeed }),
     ),
   );

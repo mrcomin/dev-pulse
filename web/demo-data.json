@@ -207,11 +207,13 @@
       "techs": [
         {
           "id": "llms",
-          "name": "LLMs & model releases"
+          "name": "LLMs & model releases",
+          "hint": "new models, model APIs, benchmarks"
         },
         {
           "id": "agents",
-          "name": "Agents & tool use"
+          "name": "Agents & tool use",
+          "hint": "agent frameworks, tool calling, MCP"
         },
         {
           "id": "langchain",
@@ -231,7 +233,8 @@
         },
         {
           "id": "rag",
-          "name": "RAG & vector search"
+          "name": "RAG & vector search",
+          "hint": "retrieval, embeddings, vector databases, RAG evaluation"
         }
       ]
     },
@@ -281,19 +284,23 @@
       "techs": [
         {
           "id": "appsec",
-          "name": "AppSec / OWASP"
+          "name": "AppSec / OWASP",
+          "hint": "secure coding, web/app vulnerabilities, OWASP web Top 10"
         },
         {
           "id": "supply-chain",
-          "name": "Supply chain"
+          "name": "Supply chain",
+          "hint": "malicious packages, dependencies, signing, SBOM"
         },
         {
           "id": "cve",
-          "name": "CVEs & advisories"
+          "name": "CVEs & advisories",
+          "hint": "specific vulnerabilities and security patches"
         },
         {
           "id": "ai-security",
-          "name": "AI Security"
+          "name": "AI Security",
+          "hint": "security of AI/LLM apps: prompt injection, OWASP LLM Top 10, model abuse"
         }
       ]
     }
@@ -335,7 +342,14 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": [
+        {
+          "id": "demo-x1",
+          "source": "Microsoft Developer Blogs",
+          "url": "https://devblogs.microsoft.com/"
+        }
+      ]
     },
     {
       "id": "demo-1",
@@ -374,7 +388,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-2",
@@ -412,7 +427,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-3",
@@ -450,7 +466,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-4",
@@ -489,7 +506,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-5",
@@ -527,7 +545,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-6",
@@ -565,7 +584,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-7",
@@ -603,7 +623,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-8",
@@ -642,7 +663,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-9",
@@ -680,7 +702,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-10",
@@ -719,7 +742,19 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": [
+        {
+          "id": "demo-x2",
+          "source": "Google AI Blog",
+          "url": "https://blog.google/"
+        },
+        {
+          "id": "demo-x3",
+          "source": "Ollama releases",
+          "url": "https://github.com/ollama/ollama/releases"
+        }
+      ]
     },
     {
       "id": "demo-11",
@@ -758,7 +793,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-12",
@@ -796,7 +832,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-13",
@@ -834,7 +871,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-14",
@@ -873,7 +911,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     },
     {
       "id": "demo-15",
@@ -911,7 +950,8 @@
         "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
       },
       "readFullPage": true,
-      "aiGenerated": true
+      "aiGenerated": true,
+      "alsoIn": []
     }
   ]
 }
