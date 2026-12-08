@@ -41,6 +41,7 @@ jobs:
           [ -z "$EVAL_MODELS" ] && unset EVAL_MODELS
           npm run eval:models
           cat evals/models-report.md >> "$GITHUB_STEP_SUMMARY"
+          npx tsx evals/publish.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

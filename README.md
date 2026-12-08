@@ -47,7 +47,7 @@ flowchart LR
     V -- ok --> D[("D1<br/>items: done / skipped")]
     F --> D
   end
-  D --> API["Worker API<br/>/api/items · /api/taxonomy · /api/health"]
+  D --> API["Worker API<br/>/api/items · /api/taxonomy · /api/health · /api/stats"]
   API --> W["Web page<br/>PT-BR/EN switch · areas · ★ techs · ranking"]
   G["evals/golden.jsonl"] --> H["Eval harness"] --> API2["/api/admin/enrich"]
 ```
@@ -60,6 +60,10 @@ The free plan allows 50 subrequests per invocation, and both feed fetches and AI
 When a step hits a temporary limit (subrequest cap, rate limit, daily quota), the remaining items stay pending for the next step instead of being marked as failed. Every step is logged in the `runs` table.
 
 ## Eval scorecard
+
+**Live version:** [dev-pulse.mrclab.workers.dev/#/quality](https://dev-pulse.mrclab.workers.dev/#/quality) shows the latest production evals, their history, the model comparison, the daily AI budget and the pipeline health. Every production eval run is recorded by CI (`evals/publish.ts` → `POST /api/admin/evals`, validated per suite; only aggregates are public).
+
+**Eval-gated PRs:** a PR that touches prompts, models or retrieval is uploaded as a preview Worker version; the three suites run on it and on production in the same job, the table is posted on the PR, and the PR fails on a regression (`.github/workflows/eval-gate.yml`, rules in `evals/gate.ts`). **Model comparison:** `npm run eval:models` / the `models` workflow ranks candidate models by quality × latency × cost in neurons.
 
 Measured against the production model with the 23-case golden set (`evals/golden.jsonl`, including 2 prompt-injection attempts). Full report: [`evals/report.md`](evals/report.md).
 
@@ -175,7 +179,9 @@ src/
   sources.ts     the official sources (edit to add your own)
   taxonomy.ts    areas, techs and kinds
   article.ts     fetch + extract the original article text (HTMLRewriter)
-  api.ts         /api/items, /api/items/:id, /api/taxonomy, /api/health, /api/admin/*
+  api.ts         /api/items, /api/items/:id, /api/taxonomy, /api/health, /api/stats, /api/admin/*
+  stats.ts       public quality page data + validated eval history
+  pricing.ts     Workers AI prices in neurons (cost per item, per question, per day)
 web/             static page (vanilla JS, no build step)
 evals/           golden set + eval harness
 test/            unit tests (vitest)
@@ -249,6 +255,9 @@ npm test
 - [x] Semantic dedup across sources (embeddings + Cloudflare Vectorize), so the same news from 3 blogs becomes one card
 - [ ] LLM-as-judge eval for summary faithfulness (does the summary claim anything that is not in the source?)
 - [x] "Ask the feed": RAG over the last 30 days ("what changed in .NET this month?")
+- [x] Eval-gated pull requests (preview version vs production, PR comment, block on regression)
+- [x] Model comparison by eval: quality × latency × cost
+- [x] Public quality page with the live eval history (`#/quality`)
 - [ ] Weekly digest by email for the selected areas
 - [ ] Sync preferences across devices (accounts)
 

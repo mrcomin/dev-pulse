@@ -10,17 +10,9 @@
  * (~2.6k neurons) still fits in the free quota.
  */
 
-/** Neurons per million tokens [input, output], from developers.cloudflare.com/workers-ai/platform/pricing. */
-export const PRICING: Record<string, [number, number]> = {
-  "@cf/google/gemma-4-26b-a4b-it": [9091, 27273],
-  "@cf/mistralai/mistral-small-3.1-24b-instruct": [31876, 50488],
-  "@cf/qwen/qwen3-30b-a3b-fp8": [4625, 30475],
-  "@cf/meta/llama-4-scout-17b-16e-instruct": [24545, 77273],
-  "@cf/openai/gpt-oss-20b": [18182, 27273],
-  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26668, 204805],
-  "@cf/ibm-granite/granite-4.0-h-micro": [1542, 10158],
-  "@cf/meta/llama-3.1-8b-instruct-fp8-fast": [4119, 34868],
-};
+import { neurons, PRICING, USD_PER_1K_NEURONS } from "../src/pricing";
+
+export { neurons, PRICING };
 
 export const DEFAULT_MODELS = [
   "@cf/google/gemma-4-26b-a4b-it",
@@ -28,13 +20,6 @@ export const DEFAULT_MODELS = [
   "@cf/qwen/qwen3-30b-a3b-fp8",
   "@cf/openai/gpt-oss-20b",
 ];
-
-export const USD_PER_1K_NEURONS = 0.011;
-
-export function neurons(model: string, tokens: { input: number; output: number }): number | null {
-  const p = PRICING[model];
-  return p ? (tokens.input * p[0] + tokens.output * p[1]) / 1_000_000 : null;
-}
 
 export interface ModelRun {
   model: string;
