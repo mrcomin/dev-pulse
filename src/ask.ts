@@ -244,6 +244,8 @@ export function buildAskMessages(question: string, lang: "pt-BR" | "en", items: 
 export interface AskAnswer {
   answer: string;
   insufficient: boolean;
+  /** Why the answer is "not enough information" (admin/eval only, never shown to visitors). */
+  failure?: "no_items" | "invalid_output" | "model_insufficient" | "no_citations";
   sources: { n: number; id: string; title: string; source: string; url: string; publishedAt: string }[];
 }
 
@@ -277,6 +279,7 @@ export function validateAnswer(raw: unknown, items: ContextItem[]): AskAnswer {
   return {
     answer: text,
     insufficient,
+    failure: o.insufficient === true ? "model_insufficient" : cited.length === 0 ? "no_citations" : undefined,
     sources: insufficient
       ? []
       : cited.map((n) => {
@@ -296,27 +299,44 @@ export async function answerQuestion(env: RetrievalEnv, llm: LlmClient, input: A
   const { items, understood } = await retrieve(env, input.question, input.lang);
   const suspicious = looksLikeInjection(input.question);
 
-  let result: AskAnswer = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [] };
+  let result: AskAnswer = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: "no_items" };
   let model: string | null = null;
   let tokens = { input: 0, output: 0 };
+  let raw = "";
   if (items.length) {
-    const res = await llm.chat(buildAskMessages(input.question, input.lang, items), { maxTokens: 700, temperature: 0.2 });
-    model = res.model;
-    tokens = { input: res.inputTokens ?? 0, output: res.outputTokens ?? 0 };
-    try {
-      result = validateAnswer(extractJson(res.text), items);
-    } catch {
-      /* invalid output -> keep the safe default */
+    const messages = buildAskMessages(input.question, input.lang, items);
+    // One repair round, like the enrichment step: show the model its invalid output and the error.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await llm.chat(messages, { maxTokens: 700, temperature: 0.2 });
+      model = res.model;
+      tokens = { input: tokens.input + (res.inputTokens ?? 0), output: tokens.output + (res.outputTokens ?? 0) };
+      raw = res.text;
+      try {
+        result = validateAnswer(extractJson(res.text), items);
+        break;
+      } catch (e) {
+        result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: "invalid_output" };
+        messages.push(
+          { role: "assistant", content: res.text.slice(0, 3000) },
+          { role: "user", content: `That was not valid JSON (${e instanceof Error ? e.message.slice(0, 120) : "parse error"}). Reply again with only the JSON object; use \\n for line breaks inside the "answer" string.` },
+        );
+      }
     }
-    if (result.insufficient) result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [] };
+    if (result.insufficient) result = { answer: NOT_ENOUGH[input.lang], insufficient: true, sources: [], failure: result.failure };
   }
   return {
     ...result,
+    // No direct answer, but the search found news: show them instead of a dead end.
+    related: result.insufficient
+      ? items.slice(0, 3).map((it) => ({ id: it.id, title: it.title, source: it.source, publishedAt: it.publishedAt }))
+      : [],
     understood,
     retrieved: items.length,
     suspicious,
     model,
     tokens,
+    /** Raw model text, only when it could not be parsed (admin/eval only; never sent to visitors). */
+    raw: result.failure === "invalid_output" ? raw.slice(0, 1500) : undefined,
     promptVersion: ASK_PROMPT_VERSION,
     latencyMs: Date.now() - started,
   };

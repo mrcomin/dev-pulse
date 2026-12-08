@@ -16,6 +16,8 @@ on:
           - full-run           # fetch all feeds now (like the 07:00 run), then enrich
           - health             # only show the status summary
           - waitlist           # waitlist counts (no e-mails are ever printed)
+          - ask-check          # run the suggested questions (no cache) and show what each one found
+          - visits             # visits of the last 30 days: per day, country, referrer and page
       rounds:
         description: Enrich rounds (each handles up to 5 items, ~1-2 min)
         type: choice
@@ -61,6 +63,42 @@ jobs:
               r=$(api -X POST "$SITE/api/admin/run?slice=$slice")
               summary "- Feeds slice $slice: $(echo "$r" | jq -r '"\(.feedsOk) ok, \(.feedsFailed) failed, \(.itemsNew) new, \(.itemsEnriched) with AI"')"
             done
+          fi
+
+          if [ "$ACTION" = "visits" ]; then
+            v=$(api "$SITE/api/admin/visits?days=30")
+            summary "### Visits — last 30 days (since $(echo "$v" | jq -r .since))"
+            summary "**$(echo "$v" | jq .total.visitors) visitors · $(echo "$v" | jq .total.views) page views · $(echo "$v" | jq .total.countries) countries**"
+            summary ""
+            summary "| Country | Visitors | Views |"
+            summary "|---|---|---|"
+            echo "$v" | jq -r '.countries[] | "| \(.country) | \(.visitors) | \(.views) |"' | while read -r l; do summary "$l"; done
+            summary ""
+            summary "| Came from | Visitors | Views |"
+            summary "|---|---|---|"
+            echo "$v" | jq -r '.referrers[] | "| \(.referrer) | \(.visitors) | \(.views) |"' | while read -r l; do summary "$l"; done
+            summary ""
+            summary "| Day | Visitors | Views |"
+            summary "|---|---|---|"
+            echo "$v" | jq -r '.daily | reverse | .[] | "| \(.day) | \(.visitors) | \(.views) |"' | while read -r l; do summary "$l"; done
+            summary ""
+            summary "Pages: $(echo "$v" | jq -r '[.pages[] | "\(.page) \(.views)"] | join(" · ")')"
+            exit 0
+          fi
+
+          if [ "$ACTION" = "ask-check" ]; then
+            summary "Detail (AI question): $(api -X POST "$SITE/api/admin/ask" -H 'content-type: application/json' -d '{"question":"Quais as novidades de IA esta semana?","lang":"pt-BR"}' | jq -c '{failure, model, insufficient, related: (.related | length), tokens, raw}')"
+            summary "| Question | Understood | Retrieved | Answered | Sources | Why not |"
+            summary "|---|---|---|---|---|---|"
+            while IFS='|' read -r lang q; do
+              r=$(api -X POST "$SITE/api/admin/ask" -H 'content-type: application/json' -d "$(jq -nc --arg q "$q" --arg l "$lang" '{question:$q, lang:$l}')")
+              summary "| $q | $(echo "$r" | jq -c .understood) | $(echo "$r" | jq .retrieved) | $(echo "$r" | jq 'if .insufficient then "no" else "yes" end') | $(echo "$r" | jq '.sources | length') | $(echo "$r" | jq -r '.failure // "-"') |"
+            done <<'Q'
+          pt-BR|Quais as novidades de IA esta semana?
+          pt-BR|Teve alguma falha de segurança importante?
+          pt-BR|O que mudou em frontend este mês?
+          Q
+            exit 0
           fi
 
           if [ "$ACTION" = "waitlist" ]; then

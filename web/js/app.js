@@ -112,6 +112,35 @@ const techName = (id) => {
   }
   return id;
 };
+/**
+ * Suggested questions built from the news that is actually in the feed, so a first click
+ * never lands on "nothing found": the user's favorite tech with news this week, the area with
+ * the most news, and security only when there is security news.
+ */
+function askSuggestions() {
+  const S = t().ask;
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const week = state.items.filter((i) => Date.parse(i.publishedAt) >= weekAgo);
+  const pool = week.length >= 3 ? week : state.items;
+  const count = (keys) => {
+    const m = new Map();
+    for (const k of keys) m.set(k, (m.get(k) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  };
+  const techs = count(pool.flatMap((i) => i.techs));
+  const areas = count(pool.map((i) => i.area)).filter((a) => a !== "security");
+  const out = [];
+  const fav = (state.prefs?.favTechs ?? []).find((id) => techs.includes(id));
+  const tech = fav ?? techs[0];
+  if (tech) out.push(S.suggestTech(techName(tech)));
+  if (areas[0]) out.push(S.suggestArea(areaName(areas[0])));
+  if (pool.some((i) => i.area === "security" || i.kind === "security")) out.push(S.suggest[1]);
+  else if (areas[1]) out.push(S.suggestArea(areaName(areas[1])));
+  for (const a of areas.slice(1)) if (out.length < 3) out.push(S.suggestArea(areaName(a)));
+  // Fixed examples only when there is no data yet (they could point at empty areas).
+  return (out.length ? [...new Set(out)] : S.suggest).slice(0, 3);
+}
+
 const safeHref = (url) => (/^https?:\/\//i.test(url) ? url : "#");
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -519,6 +548,7 @@ function renderChrome() {
 
 function render() {
   renderChrome();
+  countVisit();
   waitlist.refresh();
   const root = $("#view");
   root.replaceChildren();
@@ -633,7 +663,7 @@ waitlist.onChange(() => render());
 const askBox = createAsk({
   getStrings: () => t(),
   getLang: () => state.lang,
-  getFavTechNames: () => (state.prefs?.favTechs ?? []).map(techName),
+  getSuggestions: () => askSuggestions(),
   onUpdate: () => {
     if (!state.route.itemId && state.view.mode === "home") {
       const focused = document.activeElement?.name === "q";
@@ -642,6 +672,31 @@ const askBox = createAsk({
     }
   },
 });
+
+// ---------- visit counter (privacy-friendly, see src/visits.ts) ----------
+// No cookies or ids. Skipped for Do Not Track / Global Privacy Control, and for the owner:
+// open the site once with ?notrack to stop counting this browser (?track to count again).
+const tracking = (() => {
+  const p = new URLSearchParams(location.search);
+  if (p.has("notrack")) store.set("notrack", true);
+  if (p.has("track")) store.set("notrack", false);
+  return !store.get("notrack", false) && navigator.doNotTrack !== "1" && !navigator.globalPrivacyControl && !navigator.webdriver && !state.demo;
+})();
+let firstHit = true;
+let lastHit = "";
+function countVisit() {
+  if (!tracking) return;
+  const page = state.route.itemId ? "item" : state.route.page ?? state.view.mode;
+  const key = `${page}:${state.route.itemId ?? ""}`;
+  if (key === lastHit) return;
+  lastHit = key;
+  const body = JSON.stringify(firstHit ? { page, ref: document.referrer || undefined } : { page });
+  firstHit = false;
+  try {
+    navigator.sendBeacon?.("/api/hit", new Blob([body], { type: "application/json" })) ||
+      fetch("/api/hit", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {});
+  } catch { /* counting must never break the page */ }
+}
 
 parseRoute();
 loadData();

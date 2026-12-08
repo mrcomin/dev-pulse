@@ -131,10 +131,41 @@ export function extractJson(text: string): unknown {
     else if (c === "{") depth++;
     else if (c === "}") {
       depth--;
-      if (depth === 0) return JSON.parse(text.slice(start, i + 1));
+      if (depth === 0) return parseLenient(text.slice(start, i + 1));
     }
   }
   throw new Error("unbalanced JSON object in output");
+}
+
+/**
+ * JSON.parse, then a second try with raw control characters inside strings escaped:
+ * models often write a bullet list with real line breaks inside the "answer" string,
+ * which is invalid JSON ("Bad control character in string literal").
+ */
+export function parseLenient(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch (first) {
+    let out = "";
+    let inString = false;
+    let escaped = false;
+    for (const c of json) {
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === "\\") escaped = true;
+        else if (c === '"') inString = false;
+        else if (c === "\n") { out += "\\n"; continue; }
+        else if (c === "\r") { out += "\\r"; continue; }
+        else if (c === "\t") { out += "\\t"; continue; }
+      } else if (c === '"') inString = true;
+      out += c;
+    }
+    try {
+      return JSON.parse(out);
+    } catch {
+      throw first;
+    }
+  }
 }
 
 /**

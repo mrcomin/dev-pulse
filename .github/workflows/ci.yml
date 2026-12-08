@@ -24,3 +24,17 @@ jobs:
         run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm test
+      # End-to-end: a real browser (desktop + mobile) against a local Worker with seeded data.
+      # No Cloudflare account and no AI calls (the AI is mocked in the browser).
+      - name: Install the browser for e2e
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            e2e/.report
+            test-results
+          retention-days: 7

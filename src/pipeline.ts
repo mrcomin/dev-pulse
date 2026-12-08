@@ -336,6 +336,8 @@ export async function runStep(
     env.DB.prepare(`DELETE FROM form_attempts WHERE at < ?`).bind(dayAgo),
     env.DB.prepare(`DELETE FROM ask_usage WHERE at < ?`).bind(dayAgo),
     env.DB.prepare(`DELETE FROM ask_cache WHERE created_at < ?`).bind(dayAgo),
+    // Daily visitor ids (src/visits.ts) are kept 2 days at most; only aggregates stay.
+    env.DB.prepare(`DELETE FROM visitor_days WHERE day < ?`).bind(new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10)),
   ]);
 
   const run = await env.DB.prepare(`INSERT INTO runs (started_at, step) VALUES (?, ?) RETURNING id`)
