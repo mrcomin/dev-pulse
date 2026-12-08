@@ -203,6 +203,7 @@ a { color: inherit; }
 .top-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 
 .seg {
+  position: relative;
   display: inline-flex;
   gap: 2px;
   padding: 4px;
@@ -224,9 +225,27 @@ a { color: inherit; }
   font-size: 0.85rem;
   transition: background-color 0.2s, color 0.2s;
 }
+.seg button { position: relative; z-index: 1; }
 .seg button:hover { color: var(--text); }
 .seg button[aria-checked="true"],
-.seg button[aria-selected="true"] { background: var(--grad); color: #fff; box-shadow: 0 4px 14px var(--glow-a); }
+.seg button[aria-selected="true"] { color: #fff; }
+/* Without JS each active button has its own highlight; with JS one pill slides between them. */
+.seg:not(.has-pill) button[aria-checked="true"],
+.seg:not(.has-pill) button[aria-selected="true"] { background: var(--grad); box-shadow: 0 4px 14px var(--glow-a); }
+.seg-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: var(--grad);
+  box-shadow: 0 4px 14px var(--glow-a);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s;
+}
+.seg-pill.is-on { opacity: 1; }
+.seg-pill.no-anim { transition: none; }
+@media (prefers-reduced-motion: reduce) { .seg-pill { transition: opacity 0.15s; } }
 .lang-switch button { font-family: var(--mono); font-size: 0.78rem; padding: 6px 10px; }
 .seg svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 

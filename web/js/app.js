@@ -3,6 +3,7 @@ import { applyView, countByArea, groupByDay, highlights } from "./rank.js";
 import { createWaitlist } from "./waitlist.js";
 import { createAsk } from "./ask.js";
 import { renderQuality } from "./quality.js";
+import { syncSegs } from "./seg.js";
 
 // ---------- storage (best effort: the page still works if storage is blocked) ----------
 const store = {
@@ -513,6 +514,7 @@ function renderChrome() {
   $("#demo-banner").hidden = !state.demo;
   $("#open-prefs").title = t().preferences;
   applyTheme();
+  syncSegs();
 }
 
 function render() {
