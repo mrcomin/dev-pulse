@@ -45,6 +45,8 @@ LLM_BASE_URL = ""
 ENRICH_BATCH_SIZE = "20"
 # Cosine similarity above which two items are the same story (tuned by evals/dedup-report.md)
 DEDUP_THRESHOLD = "0.71"
+# Max questions per day for "Ask the feed" (all visitors together; ~25 neurons each)
+ASK_DAILY_LIMIT = "100"
 # Subrequest budget per invocation (free plan hard cap is 50; keep a margin)
 MAX_SUBREQUESTS = "45"
 # Ignore feed entries older than this on first sight (avoids backfilling years of releases)

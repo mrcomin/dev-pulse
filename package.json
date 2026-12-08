@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "eval": "tsx evals/run-evals.ts",
-    "eval:dedup": "tsx evals/run-dedup-eval.ts"
+    "eval:dedup": "tsx evals/run-dedup-eval.ts",
+    "eval:ask": "tsx evals/run-ask-eval.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",

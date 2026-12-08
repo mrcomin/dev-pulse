@@ -39,11 +39,18 @@ jobs:
         env:
           DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+      - name: Run RAG eval
+        if: always()
+        run: npm run eval:ask
+        env:
+          DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
       - name: Scorecard
         if: always()
         run: |
           if [ -f evals/report.md ]; then cat evals/report.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f evals/dedup-report.md ]; then cat evals/dedup-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f evals/ask-report.md ]; then cat evals/ask-report.md >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -52,4 +59,5 @@ jobs:
             evals/report.md
             evals/results.json
             evals/dedup-report.md
+            evals/ask-report.md
           if-no-files-found: ignore

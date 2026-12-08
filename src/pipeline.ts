@@ -11,6 +11,7 @@ import { sourcesForSlice, type Source } from "./sources";
 export interface Env extends LlmEnv {
   DB: D1Database;
   ASSETS: Fetcher;
+  ASK_DAILY_LIMIT?: string;
   ADMIN_TOKEN?: string;
   ENRICH_BATCH_SIZE?: string;
   MAX_ITEM_AGE_DAYS?: string;
@@ -327,8 +328,13 @@ export async function runStep(
     itemsFallback: 0, itemsSkipped: 0, inputTokens: 0, outputTokens: 0, subrequests: 0, deferred: 0, clustered: 0, duplicates: 0,
   };
   const budget = new Budget(num(env.MAX_SUBREQUESTS, 45));
-  // Housekeeping: rate-limit records older than a day are no longer needed.
-  await env.DB.prepare(`DELETE FROM form_attempts WHERE at < ?`).bind(new Date(now.getTime() - 86_400_000).toISOString()).run();
+  // Housekeeping: rate-limit records and cached answers older than a day are no longer needed.
+  const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM form_attempts WHERE at < ?`).bind(dayAgo),
+    env.DB.prepare(`DELETE FROM ask_usage WHERE at < ?`).bind(dayAgo),
+    env.DB.prepare(`DELETE FROM ask_cache WHERE created_at < ?`).bind(dayAgo),
+  ]);
 
   const run = await env.DB.prepare(`INSERT INTO runs (started_at, step) VALUES (?, ?) RETURNING id`)
     .bind(now.toISOString(), label)

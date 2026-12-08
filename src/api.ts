@@ -4,7 +4,8 @@ import { SOURCES } from "./sources";
 import { enrichItem, PROMPT_VERSION } from "./enrich";
 import { createLlm } from "./llm";
 import { runStep, type Env } from "./pipeline";
-import { handleWaitlist, waitlistCsv, waitlistStats } from "./waitlist";
+import { handleWaitlist, hashIp, waitlistCsv, waitlistStats } from "./waitlist";
+import { answerQuestion, AskInput, normalizeQuestion, detectWindowDays } from "./ask";
 import { cosine, EMBED_MODEL, readEmbeddings, versionsConflict } from "./dedup";
 
 /** Headers sent on every API response. */
@@ -224,6 +225,55 @@ const EvalInput = z.object({
   hintTechs: z.array(z.enum(TECH_IDS as [string, ...string[]])).max(6).default([]),
 });
 
+/** Per-visitor and global limits for /api/ask: each question costs ~25 Workers AI neurons. */
+export const ASK_LIMITS = { perIpPerHour: 10, defaultDailyTotal: 100, cacheHours: 6 };
+
+async function sha256Hex(text: string): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function handleAsk(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return json({ error: "unsupported media type" }, 415);
+  const raw = await req.text();
+  if (raw.length > 2048) return json({ error: "too large" }, 413);
+  let body: unknown = null;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    /* handled below */
+  }
+  const parsed = AskInput.safeParse(body);
+  if (!parsed.success) return json({ error: "invalid question" }, 400);
+  const input = parsed.data;
+
+  // 1) Cache: the same question in the same language within a few hours costs nothing.
+  const key = await sha256Hex(`${input.lang}|${detectWindowDays(input.question)}|${normalizeQuestion(input.question)}`);
+  const fresh = new Date(Date.now() - ASK_LIMITS.cacheHours * 3_600_000).toISOString();
+  const hit = await env.DB.prepare(`SELECT answer FROM ask_cache WHERE key = ? AND created_at >= ?`).bind(key, fresh).first<{ answer: string }>();
+  if (hit) return json({ ...JSON.parse(hit.answer), cached: true });
+
+  // 2) Limits: per visitor (HMAC of the IP, never stored raw) and a global daily cap that protects the free quota.
+  const ipHash = await hashIp(req.headers.get("cf-connecting-ip") ?? "unknown", env.ADMIN_TOKEN!);
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  const dayStart = new Date().toISOString().slice(0, 10);
+  const usage = await env.DB.prepare(
+    `SELECT SUM(CASE WHEN ip_hash = ? AND at >= ? THEN 1 ELSE 0 END) AS mine, SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END) AS today FROM ask_usage`,
+  ).bind(ipHash, hourAgo, dayStart).first<{ mine: number | null; today: number | null }>();
+  if ((usage?.mine ?? 0) >= ASK_LIMITS.perIpPerHour) return json({ error: "rate_limited" }, 429);
+  if ((usage?.today ?? 0) >= (Number(env.ASK_DAILY_LIMIT) || ASK_LIMITS.defaultDailyTotal)) return json({ error: "daily_limit" }, 429);
+  await env.DB.prepare(`INSERT INTO ask_usage (ip_hash, at) VALUES (?, ?)`).bind(ipHash, new Date().toISOString()).run();
+
+  // 3) Retrieve + generate.
+  const result = await answerQuestion(env, createLlm(env), input);
+  const publicResult = { answer: result.answer, insufficient: result.insufficient, sources: result.sources, understood: result.understood };
+  ctx.waitUntil(
+    env.DB.prepare(`INSERT OR REPLACE INTO ask_cache (key, answer, created_at) VALUES (?, ?, ?)`)
+      .bind(key, JSON.stringify(publicResult), new Date().toISOString()).run(),
+  );
+  return json({ ...publicResult, cached: false });
+}
+
 export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
@@ -239,6 +289,12 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
         .first<{ finished_at: string | null; ok: number }>();
       return json({ ok: last ? Boolean(last.ok) : null, lastRunAt: last?.finished_at ?? null });
     }
+  }
+
+  // ---- public: ask the feed (RAG) ----
+  if (req.method === "POST" && path === "/api/ask") {
+    if ((env.ADMIN_TOKEN ?? "").length < MIN_ADMIN_TOKEN_LENGTH) return json({ error: "unavailable" }, 503);
+    return handleAsk(req, env, ctx);
   }
 
   // ---- public write: waitlist ----
@@ -353,6 +409,13 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
           versionConflict: versionsConflict(p.titleA, p.titleB),
         })),
       });
+    }
+
+    // Used by the RAG eval: same pipeline as /api/ask, without cache or limits.
+    if (req.method === "POST" && path === "/api/admin/ask") {
+      const parsed = AskInput.safeParse(await req.json().catch(() => null));
+      if (!parsed.success) return json({ error: z.flattenError(parsed.error) }, 400);
+      return json(await answerQuestion(env, createLlm(env), parsed.data));
     }
 
     // Used by the eval harness: enrich one item without storing it.

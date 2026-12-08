@@ -11,6 +11,7 @@ The web page has two views:
 
 - **Article page:** every card opens a page inside the site with an objective brief written by the LLM (summary, 3–5 key points, and "what this means for you"), plus a prominent link to the full original on the official site.
 
+- **Ask the feed (RAG):** ask "what changed in .NET this week?" and get a short answer built only from DevPulse's news, with clickable citations to each source.
 - **Waitlist:** a sign-up for the planned paid feature (stack alerts on WhatsApp, Telegram or e-mail), used to test demand before building it. It asks for consent explicitly, stores as little data as possible and lets users remove themselves.
 
 You can switch between PT-BR and EN at the top. The theme can be light, dark or automatic (it follows your system).
@@ -95,6 +96,17 @@ The first run found 3 real problems, fixed in [#12](../../pull/12):
 The 2 remaining misses are genuinely ambiguous labels (a security patch release, a feature going GA in a release). I left them in the golden set rather than tuning the prompt to the test.
 
 ## AI engineering highlights
+
+- **RAG with hybrid retrieval ("Ask the feed").**
+  - **Search:** the question is embedded with `bge-m3` and searched in Vectorize, in any language. Technologies, areas and time ranges named in the question ("C#", "k8s", "segurança", "esta semana") also become SQL filters. Items found by both searches rank first.
+  - **Citations:** the model answers only from the numbered items and must cite every fact as `[n]`.
+    - Citations to items that don't exist are removed.
+    - An answer without any valid citation becomes "not enough information", so nothing uncited reaches the reader.
+  - **Cost control:** 10 questions/hour per visitor (HMAC'd IP), 100 per day overall to protect the free quota, and a 6-hour answer cache (about 25 neurons per new question). Questions aren't stored long-term.
+  - **RAG eval** ([`evals/ask-report.md`](evals/ask-report.md)) runs against the live news and checks:
+    - that answerable questions are answered, grounded and in the right language
+    - that out-of-scope questions are declined
+    - that injection attempts get no leak and no links
 
 - **Semantic de-duplication.** The same story often appears in 2–3 sources, such as a release feed, the project blog and the GitHub changelog.
   - Every item is embedded with `bge-m3` (1024 dims, multilingual) and compared with the last days of news in **Cloudflare Vectorize**.
@@ -222,7 +234,7 @@ npm test
 
 - [x] Semantic dedup across sources (embeddings + Cloudflare Vectorize), so the same news from 3 blogs becomes one card
 - [ ] LLM-as-judge eval for summary faithfulness (does the summary claim anything that is not in the source?)
-- [ ] "Ask the feed": RAG over the last 30 days ("what changed in .NET this month?")
+- [x] "Ask the feed": RAG over the last 30 days ("what changed in .NET this month?")
 - [ ] Weekly digest by email for the selected areas
 - [ ] Sync preferences across devices (accounts)
 

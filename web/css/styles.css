@@ -608,6 +608,78 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 /* =========================================================
+   ask the feed
+   ========================================================= */
+.ask {
+  margin: 22px 0 6px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background:
+    radial-gradient(80% 120% at 100% 0%, var(--glow-b), transparent 60%),
+    var(--surface);
+  box-shadow: var(--shadow);
+}
+.ask-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.ask-head h2 { margin: 0; font-size: 1.1rem; letter-spacing: -0.01em; }
+.ask-badge { font: 700 0.68rem var(--mono); padding: 3px 8px; border-radius: 999px; background: var(--grad); color: #fff; }
+.ask-form { display: flex; gap: 8px; }
+.ask-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+  font-size: 1rem;
+}
+.ask-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ask-form .btn-primary { border-radius: 14px; }
+.ask-form .btn-primary:disabled { opacity: 0.7; cursor: progress; }
+.ask-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ask-suggestions button {
+  border: 1px dashed var(--border);
+  background: transparent;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.ask-suggestions button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.ask-q { margin: 16px 0 6px; color: var(--muted); font-style: italic; font-size: 0.9rem; }
+.ask-answer { margin-top: 8px; padding: 16px 18px; border-radius: 16px; background: var(--surface-2); line-height: 1.6; }
+.ask-answer p { margin: 0 0 8px; }
+.ask-answer ul { margin: 0 0 8px; padding-left: 20px; }
+.ask-answer li { margin: 4px 0; }
+.ask-answer h3 { margin: 14px 0 6px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.ask-answer.insufficient { color: var(--muted); }
+.ask-answer.skeleton { display: grid; gap: 10px; }
+.ask-answer.skeleton span { height: 16px; border-radius: 8px; background: linear-gradient(90deg, var(--surface), var(--border), var(--surface)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+.ask-answer.skeleton span:last-child { width: 60%; }
+.cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font: 700 0.7rem var(--mono);
+  text-decoration: none;
+  vertical-align: 2px;
+}
+.cite:hover { background: var(--accent); color: var(--on-accent); }
+.ask-sources { margin: 0; padding-left: 22px; font-size: 0.88rem; }
+.ask-sources li { margin: 4px 0; }
+.ask-sources a { font-weight: 600; text-decoration: none; }
+.ask-sources a:hover { text-decoration: underline; }
+.ask-sources span { color: var(--muted); }
+.ask-answer .note { margin: 12px 0 0; font-size: 0.78rem; }
+.ask-error { margin: 14px 0 0; color: var(--hot); font-weight: 550; }
+
+/* =========================================================
    waitlist
    ========================================================= */
 .wl-banner {
@@ -699,6 +771,8 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
   .card.featured h3 { font-size: 1.1rem; }
   .pref-techs { margin-left: 0; }
   .detail { padding: 22px 18px 20px; border-radius: 20px; }
+  .ask { padding: 16px; }
+  .ask-form { flex-direction: column; }
   .wl-banner { grid-template-columns: auto 1fr; padding: 16px 40px 16px 16px; }
   .wl-banner .btn-primary { grid-column: 1 / -1; width: 100%; }
   .wl-inner > footer { flex-direction: column-reverse; align-items: stretch; }
