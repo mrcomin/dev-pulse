@@ -6,3 +6,9 @@ dist/
 
 # eval run outputs (CI and model comparison)
 evals/out/
+
+# end-to-end tests
+e2e/.state/
+e2e/.wrangler.toml
+e2e/.report/
+test-results/
