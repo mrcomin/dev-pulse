@@ -109,7 +109,9 @@
    base
    ========================================================= */
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+/* Decorations (header bar, background glow) extend past the edges on purpose: clip them so the page
+   never scrolls sideways. `clip` (unlike `hidden`) keeps the sticky header working. */
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; overflow-x: clip; }
 body {
   margin: 0 auto;
   max-width: 1180px;
@@ -128,7 +130,7 @@ a { color: inherit; }
 
 .glow {
   position: fixed;
-  inset: -20vh -10vw auto;
+  inset: -20vh 0 auto;
   height: 70vh;
   z-index: -1;
   pointer-events: none;
