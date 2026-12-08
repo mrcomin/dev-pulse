@@ -15,6 +15,8 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // Smooth scrolling and entrance animations make clicks flaky; the site honors this setting.
+    reducedMotion: "reduce",
     launchOptions: { executablePath },
   },
   projects: [

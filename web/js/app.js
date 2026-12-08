@@ -4,6 +4,7 @@ import { createWaitlist } from "./waitlist.js";
 import { createAsk } from "./ask.js";
 import { renderQuality } from "./quality.js";
 import { syncSegs } from "./seg.js";
+import { highlight, localSearch, terms as searchTerms } from "./search.js";
 
 // ---------- storage (best effort: the page still works if storage is blocked) ----------
 const store = {
@@ -49,6 +50,7 @@ const state = {
   prefs: sanitizePrefs(store.get("prefs", null)), // { areas: string[], favTechs: string[] } — null until the user sets it up
   view: sanitizeView(store.get("view", {})),
   homeArea: "all",
+  search: { q: "", items: null, loading: false, error: false }, // text search on the home page
   route: { itemId: null, page: null }, // set from the URL hash: #/item/<id> or #/quality
   details: new Map(), // id -> full item (with brief), fetched on demand
   demoAll: [], // full demo items (they already include the brief)
@@ -165,7 +167,7 @@ function ago(iso) {
 }
 
 // ---------- components ----------
-function card(item, { featured = false } = {}) {
+function card(item, { featured = false, marks = [] } = {}) {
   const node = $("#card-tpl").content.firstElementChild.cloneNode(true);
   node.dataset.area = item.area;
   node.dataset.kind = item.kind;
@@ -179,7 +181,7 @@ function card(item, { featured = false } = {}) {
   else imp.remove();
 
   const title = $("h3 a", node);
-  title.textContent = item.title[state.lang] || item.title.en;
+  title.replaceChildren(highlight(item.title[state.lang] || item.title.en, marks));
   title.href = `#/item/${encodeURIComponent(item.id)}`;
 
   const summary = $(".summary", node);
@@ -243,6 +245,9 @@ function renderHome(root) {
   // Ask the feed (RAG) — not in demo mode, which has no backend.
   if (!state.demo) root.append(askBox.section());
 
+  root.append(searchBox());
+  if (state.search.q.trim().length >= 2) return renderSearchResults(root);
+
   // Area chips: "All" is the default — the home page is unfiltered unless you tap one.
   const chips = el("div", { className: "chips", role: "toolbar" });
   const chip = (id, label, n, icon) => {
@@ -281,6 +286,71 @@ function renderHome(root) {
     const list = items.filter((i) => i.area === state.homeArea);
     root.append(sectionHead(`${AREA_ICONS[state.homeArea] ?? ""} ${areaName(state.homeArea)}`, list.length), dayGroups(list));
   }
+}
+
+// ---------- text search ----------
+let searchTimer = 0;
+let searchSeq = 0;
+
+function runSearch(q) {
+  const seq = ++searchSeq;
+  if (q.trim().length < 2) {
+    state.search = { q, items: null, loading: false, error: false };
+    return render();
+  }
+  if (state.demo) {
+    state.search = { q, items: localSearch(state.demoAll, q, state.lang), loading: false, error: false };
+    return render();
+  }
+  state.search = { ...state.search, q, loading: true, error: false };
+  render();
+  fetch(`/api/search?q=${encodeURIComponent(q.trim().slice(0, 80))}`)
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((d) => seq === searchSeq && (state.search = { q, items: d.items, loading: false, error: false }))
+    .catch(() => seq === searchSeq && (state.search = { q, items: [], loading: false, error: true }))
+    .finally(() => seq === searchSeq && render());
+}
+
+function searchBox() {
+  const T = t();
+  const input = el("input", { type: "search", name: "news-q", className: "search-input", placeholder: T.searchPlaceholder, autocomplete: "off", maxLength: 80 });
+  input.value = state.search.q;
+  input.setAttribute("aria-label", T.searchLabel);
+  input.addEventListener("input", () => {
+    state.search.q = input.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => runSearch(input.value), 300);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && input.value) {
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      runSearch("");
+    }
+  });
+  const clear = el("button", { type: "button", className: "search-clear", textContent: "×", title: T.searchClear, hidden: !state.search.q });
+  clear.setAttribute("aria-label", T.searchClear);
+  clear.addEventListener("click", () => {
+    clearTimeout(searchTimer);
+    runSearch("");
+    document.querySelector(".search-input")?.focus();
+  });
+  return el("div", { className: "search", role: "search" },
+    el("span", { className: "search-icon", ariaHidden: "true", textContent: "⌕" }),
+    input,
+    clear,
+  );
+}
+
+function renderSearchResults(root) {
+  const T = t();
+  const s = state.search;
+  const q = s.q.trim();
+  if (s.loading && !s.items) return root.append(messageBox(T.searching, "loading"));
+  const list = s.items ?? [];
+  root.append(sectionHead(T.searchResults(list.length, q)));
+  if (!list.length) return root.append(messageBox(s.error ? T.error : T.searchEmpty));
+  root.append(el("div", { className: "grid" }, ...list.map((i) => card(i, { marks: searchTerms(q) }))));
 }
 
 function renderForYou(root) {
@@ -547,6 +617,18 @@ function renderChrome() {
 }
 
 function render() {
+  // Keep typing in the search box while results re-render the page.
+  const active = document.activeElement;
+  const keep = active?.name === "news-q" ? { start: active.selectionStart, end: active.selectionEnd } : null;
+  renderBody();
+  if (keep) {
+    const input = document.querySelector(".search-input");
+    input?.focus();
+    input?.setSelectionRange(keep.start, keep.end);
+  }
+}
+
+function renderBody() {
   renderChrome();
   countVisit();
   waitlist.refresh();
