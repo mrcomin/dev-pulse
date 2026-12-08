@@ -15,6 +15,8 @@ const good = {
   relevant: true, area: "backend", techs: ["dotnet"], kind: "release", importance: 4,
   title_pt: "Primeira preview do .NET 11", title_en: "First .NET 11 preview",
   summary_pt: "Traz melhorias no runtime e no C#.", summary_en: "Brings runtime and C# improvements.",
+  points_pt: ["Melhorias no runtime", "Novidades no C#"], points_en: ["Runtime improvements", "C# updates"],
+  impact_pt: "Vale testar em projetos novos.", impact_en: "Worth trying in new projects.",
 };
 
 /** Fake LLM that returns canned outputs in order. */

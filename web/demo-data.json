@@ -318,6 +318,23 @@
         "pt-BR": "Item de demonstração. Mostra como um lançamento importante aparece: resumo curto do que mudou e por que importa para quem usa C#.",
         "en": "Demo item. Shows how a major release looks: a short summary of what changed and why it matters for C# developers."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -340,6 +357,23 @@
         "pt-BR": "Item de demonstração de um novo recurso relevante para backends Java.",
         "en": "Demo item for a new feature relevant to Java backends."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -361,6 +395,23 @@
         "pt-BR": "Item de demonstração de um aviso de segurança — aparece em vermelho e sobe no ranking.",
         "en": "Demo item for a security advisory — shown in red and ranked higher."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -382,6 +433,23 @@
         "pt-BR": "Item de demonstração de uma versão beta com ganhos de performance no compilador.",
         "en": "Demo item for a beta release with compiler performance gains."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -404,6 +472,23 @@
         "pt-BR": "Item de demonstração de uma mudança que quebra compatibilidade, com prazo de migração.",
         "en": "Demo item for a breaking change with a migration deadline."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -425,6 +510,23 @@
         "pt-BR": "Item de demonstração de um recurso da plataforma web agora disponível.",
         "en": "Demo item for a web platform feature now available."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -446,6 +548,23 @@
         "pt-BR": "Item de demonstração de uma atualização com correções de bugs e melhorias de replicação.",
         "en": "Demo item for an update with bug fixes and replication improvements."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -467,6 +586,23 @@
         "pt-BR": "Item de demonstração de baixa importância.",
         "en": "Demo item with low importance."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -489,6 +625,23 @@
         "pt-BR": "Item de demonstração para a área de dados/analista.",
         "en": "Demo item for the data/analyst area."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -510,6 +663,23 @@
         "pt-BR": "Item de demonstração para QA: novidade em testes end-to-end.",
         "en": "Demo item for QA: news in end-to-end testing."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -532,6 +702,23 @@
         "pt-BR": "Item de demonstração para IA: lançamento de modelo com chamadas de ferramentas.",
         "en": "Demo item for AI: a model release with tool calling."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -554,6 +741,23 @@
         "pt-BR": "Item de demonstração de um guia prático.",
         "en": "Demo item for a hands-on guide."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -575,6 +779,23 @@
         "pt-BR": "Item de demonstração de uma API marcada para remoção.",
         "en": "Demo item for an API scheduled for removal."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -596,6 +817,23 @@
         "pt-BR": "Item de demonstração de DevOps/CI.",
         "en": "Demo item for DevOps/CI."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -618,6 +856,23 @@
         "pt-BR": "Item de demonstração de segurança de supply chain.",
         "en": "Demo item for supply-chain security."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     },
     {
@@ -639,6 +894,23 @@
         "pt-BR": "Item de demonstração para mobile.",
         "en": "Demo item for mobile."
       },
+      "points": {
+        "pt-BR": [
+          "Exemplo: o que mudou nesta versão, em uma frase curta e objetiva.",
+          "Exemplo: um número ou fato concreto citado pela fonte original.",
+          "Exemplo: novidade de API, configuração ou compatibilidade."
+        ],
+        "en": [
+          "Sample: what changed in this release, in one short, objective sentence.",
+          "Sample: a concrete number or fact from the original source.",
+          "Sample: new API, configuration or compatibility detail."
+        ]
+      },
+      "impact": {
+        "pt-BR": "Exemplo: quem é afetado e o que fazer — atualizar, migrar, testar ou nada por enquanto.",
+        "en": "Sample: who is affected and what to do — upgrade, migrate, try it, or nothing for now."
+      },
+      "readFullPage": true,
       "aiGenerated": true
     }
   ]

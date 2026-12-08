@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AREAS, AREA_IDS, TECH_IDS } from "./taxonomy";
 import { SOURCES } from "./sources";
-import { enrichItem } from "./enrich";
+import { enrichItem, PROMPT_VERSION } from "./enrich";
 import { createLlm } from "./llm";
 import { runStep, type Env } from "./pipeline";
 
@@ -76,7 +76,8 @@ async function listItems(q: ItemsQuery, env: Env) {
   const since = new Date(Date.now() - q.days * 86_400_000).toISOString();
 
   // Fully parameterized; area/tech values were already checked against the taxonomy.
-  const where = ["status = 'done'", "published_at >= ?"];
+  // 'refresh' = already published and waiting to be re-enriched: keep showing it meanwhile.
+  const where = ["status IN ('done', 'refresh')", "published_at >= ?"];
   const params: (string | number)[] = [since];
   if (q.areas.length) {
     where.push(`area IN (${q.areas.map(() => "?").join(",")})`);
@@ -108,6 +109,62 @@ async function listItems(q: ItemsQuery, env: Env) {
     summary: { "pt-BR": r.summary_pt, en: r.summary_en },
     aiGenerated: r.enrich_source !== "fallback",
   }));
+}
+
+interface DetailRow extends ItemRow {
+  points_pt: string | null; points_en: string | null; impact_pt: string | null; impact_en: string | null;
+  content_source: string | null;
+}
+
+const ID_RE = /^[a-f0-9]{32}$/;
+const parseList = (v: string | null) => {
+  try {
+    const a = JSON.parse(v ?? "[]");
+    return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+/** One item with its full brief, for the in-site article page. */
+async function itemDetail(id: string, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  if (!ID_RE.test(id)) return json({ error: "not found" }, 404);
+  const key = new Request(`${url.origin}/api/items/${id}`);
+  const cache = typeof caches !== "undefined" ? caches.default : undefined;
+  const hit = await cache?.match(key);
+  if (hit) return hit;
+
+  const r = await env.DB.prepare(
+    `SELECT id, url, source_name, published_at, area, techs, kind, importance, title_pt, title_en,
+            summary_pt, summary_en, enrich_source, points_pt, points_en, impact_pt, impact_en, content_source
+       FROM items WHERE id = ? AND status IN ('done', 'refresh')`,
+  ).bind(id).first<DetailRow>();
+  if (!r) return json({ error: "not found" }, 404, { "cache-control": "public, max-age=60" });
+
+  const res = json(
+    {
+      item: {
+        id: r.id,
+        url: r.url,
+        source: r.source_name,
+        publishedAt: r.published_at,
+        area: r.area,
+        techs: parseList(r.techs),
+        kind: r.kind,
+        importance: r.importance,
+        title: { "pt-BR": r.title_pt, en: r.title_en },
+        summary: { "pt-BR": r.summary_pt, en: r.summary_en },
+        points: { "pt-BR": parseList(r.points_pt), en: parseList(r.points_en) },
+        impact: { "pt-BR": r.impact_pt ?? "", en: r.impact_en ?? "" },
+        readFullPage: r.content_source === "page",
+        aiGenerated: r.enrich_source !== "fallback",
+      },
+    },
+    200,
+    { "cache-control": "public, max-age=900" },
+  );
+  if (cache) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
 }
 
 /**
@@ -145,6 +202,7 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
   if (req.method === "GET" || req.method === "HEAD") {
     if (path === "/api/taxonomy") return json({ areas: AREAS }, 200, { "cache-control": "public, max-age=3600" });
     if (path === "/api/items") return cachedItems(url, env, ctx);
+    if (path.startsWith("/api/items/")) return itemDetail(path.slice("/api/items/".length), url, env, ctx);
     if (path === "/api/health") {
       // Public view: only "is it alive". Error details stay behind the admin token.
       const last = await env.DB.prepare(`SELECT finished_at, error IS NULL AS ok FROM runs ORDER BY id DESC LIMIT 1`)
@@ -178,12 +236,21 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
       });
     }
 
-    // Send items that fell back to heuristics through the LLM again (e.g. after fixing the model).
+    // Send items back through the LLM:
+    //   ?scope=fallback (default) - items that fell back to heuristics (e.g. after fixing the model)
+    //   ?scope=outdated           - also items written by an older prompt version (e.g. to add the brief)
     if (req.method === "POST" && path === "/api/admin/requeue") {
-      const r = await env.DB.prepare(
-        `UPDATE items SET status = 'pending', attempts = 0, error = NULL WHERE enrich_source = 'fallback'`,
-      ).run();
-      return json({ requeued: r.meta.changes ?? 0 });
+      const scope = url.searchParams.get("scope") === "outdated" ? "outdated" : "fallback";
+      const r = scope === "outdated"
+        ? await env.DB.prepare(
+            `UPDATE items SET status = CASE status WHEN 'done' THEN 'refresh' ELSE 'pending' END, attempts = 0, error = NULL
+              WHERE status IN ('done', 'skipped') AND (enrich_source = 'fallback' OR prompt_version IS NOT ?)`,
+          ).bind(PROMPT_VERSION).run()
+        : await env.DB.prepare(
+            `UPDATE items SET status = 'refresh', attempts = 0, error = NULL
+              WHERE enrich_source = 'fallback' AND status = 'done'`,
+          ).run();
+      return json({ scope, requeued: r.meta.changes ?? 0 });
     }
 
     // Manual run of one cron step: POST /api/admin/run?slice=0|1|2  (omit slice = enrich only)

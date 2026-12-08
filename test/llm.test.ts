@@ -21,6 +21,8 @@ const good = JSON.stringify({
   relevant: true, area: "backend", techs: ["dotnet"], kind: "release", importance: 4,
   title_pt: "Nova versão do .NET", title_en: "New .NET release",
   summary_pt: "Traz melhorias de desempenho.", summary_en: "Brings performance improvements.",
+  points_pt: ["Mais rápido", "Menos memória"], points_en: ["Faster", "Less memory"],
+  impact_pt: "Vale atualizar em breve.", impact_en: "Worth upgrading soon.",
 });
 const item = { title: ".NET 11", snippet: "perf", url: "https://a.dev/x", sourceName: ".NET Blog", hintArea: "backend", hintTechs: ["dotnet"] };
 

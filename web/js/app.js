@@ -45,6 +45,10 @@ const state = {
   prefs: sanitizePrefs(store.get("prefs", null)), // { areas: string[], favTechs: string[] } — null until the user sets it up
   view: sanitizeView(store.get("view", {})),
   homeArea: "all",
+  route: { itemId: null }, // set from the URL hash: #/item/<id>
+  details: new Map(), // id -> full item (with brief), fetched on demand
+  demoAll: [], // full demo items (they already include the brief)
+  scrollBeforeDetail: 0,
   areas: [],
   items: [],
   demo: new URLSearchParams(location.search).has("demo"),
@@ -83,9 +87,8 @@ async function loadData() {
       const now = Date.now();
       state.demo = true;
       state.areas = demo.areas;
-      state.items = demo.items
-        .filter((i) => i.ageHours <= state.view.days * 24)
-        .map((i) => ({ ...i, publishedAt: new Date(now - i.ageHours * 3_600_000).toISOString() }));
+      state.demoAll = demo.items.map((i) => ({ ...i, publishedAt: new Date(now - i.ageHours * 3_600_000).toISOString() }));
+      state.items = state.demoAll.filter((i) => i.ageHours <= state.view.days * 24);
     } catch {
       state.status = "error";
       return render();
@@ -144,7 +147,7 @@ function card(item, { featured = false } = {}) {
 
   const title = $("h3 a", node);
   title.textContent = item.title[state.lang] || item.title.en;
-  title.href = safeHref(item.url);
+  title.href = `#/item/${encodeURIComponent(item.id)}`;
 
   const summary = $(".summary", node);
   summary.textContent = item.summary[state.lang] || item.summary.en;
@@ -163,9 +166,7 @@ function card(item, { featured = false } = {}) {
   time.textContent = ago(item.publishedAt);
   time.title = new Date(item.publishedAt).toLocaleString(state.lang);
 
-  const read = $(".read", node);
-  read.textContent = `${t().readMore} ↗`;
-  read.href = safeHref(item.url);
+  $(".read", node).textContent = `${t().openBrief} →`;
   return node;
 }
 
@@ -320,6 +321,129 @@ function renderPrefs() {
   }
 }
 
+// ---------- article page ----------
+async function loadDetail(id) {
+  if (state.details.has(id)) return state.details.get(id);
+  if (state.demo) {
+    const demo = state.demoAll.find((i) => i.id === id) ?? null;
+    state.details.set(id, demo);
+    return demo;
+  }
+  try {
+    const r = await fetch(`/api/items/${encodeURIComponent(id)}`);
+    const data = r.ok ? (await r.json()).item : null;
+    state.details.set(id, data);
+    return data;
+  } catch {
+    return null; // not cached: a later visit can try again
+  }
+}
+
+function relatedTo(item) {
+  const shared = (i) => i.techs.filter((x) => item.techs.includes(x)).length;
+  return state.items
+    .filter((i) => i.id !== item.id && (shared(i) > 0 || i.area === item.area))
+    .sort((a, b) => shared(b) - shared(a) || b.publishedAt.localeCompare(a.publishedAt))
+    .slice(0, 3);
+}
+
+function renderDetail(root, id) {
+  const back = el("button", { type: "button", className: "back-btn", textContent: `← ${t().back}` });
+  back.addEventListener("click", goBack);
+  root.append(back);
+
+  const full = state.details.get(id);
+  const basic = full ?? state.items.find((i) => i.id === id);
+  if (full === undefined) {
+    // First visit: show what we already have, fetch the brief, then re-render.
+    loadDetail(id).then(() => {
+      if (state.route.itemId === id) render();
+    });
+  }
+  if (!basic) {
+    root.append(full === null ? messageBox(t().notFound) : messageBox(t().loading, "loading"));
+    return;
+  }
+
+  const item = basic;
+  const L = state.lang;
+  const article = el("article", { className: "detail" });
+  article.dataset.area = item.area;
+  article.dataset.kind = item.kind;
+
+  const top = el("div", { className: "card-top" },
+    el("span", { className: "area-tag" }, el("span", { textContent: AREA_ICONS[item.area] ?? "•", ariaHidden: "true" }), el("span", { textContent: areaName(item.area) })),
+    el("span", { className: "kind", textContent: t().kinds[item.kind] ?? item.kind }),
+    item.importance >= 4 ? el("span", { className: "badge-imp", textContent: `🔥 ${t().important}` }) : null,
+  );
+  const meta = el("p", { className: "detail-meta" },
+    el("strong", { textContent: item.source }),
+    document.createTextNode(` · ${t().published} ${new Date(item.publishedAt).toLocaleDateString(L, { day: "numeric", month: "long", year: "numeric" })} · `),
+    el("time", { dateTime: item.publishedAt, textContent: ago(item.publishedAt) }),
+  );
+
+  article.append(
+    top,
+    el("h1", { textContent: item.title[L] || item.title.en }),
+    meta,
+    el("p", { className: "lead", textContent: item.summary[L] || item.summary.en }),
+  );
+
+  const points = full?.points?.[L] ?? [];
+  const impact = full?.impact?.[L] ?? "";
+  if (full === undefined) {
+    article.append(el("div", { className: "skeleton", ariaHidden: "true" }, el("span"), el("span"), el("span")));
+  } else if (points.length) {
+    article.append(
+      el("section", { className: "brief" },
+        el("h2", { textContent: t().keyPoints }),
+        el("ul", {}, ...points.map((p) => el("li", { textContent: p }))),
+      ),
+    );
+    if (impact) {
+      article.append(el("section", { className: "impact" }, el("h2", { textContent: `💡 ${t().impact}` }), el("p", { textContent: impact })));
+    }
+  } else {
+    article.append(el("p", { className: "note", textContent: t().noBrief }));
+  }
+
+  if (item.techs.length) {
+    article.append(el("ul", { className: "techs" }, ...item.techs.map((x) => el("li", { className: state.prefs?.favTechs.includes(x) ? "fav" : "", textContent: techName(x) }))));
+  }
+
+  // The original is always the reference: prominent link + honest note about the AI brief.
+  let host = "";
+  try {
+    host = new URL(item.url).hostname.replace(/^www\./, "");
+  } catch {
+    /* ignore */
+  }
+  const cta = el("a", { className: "btn-primary btn-source", href: safeHref(item.url), target: "_blank", rel: "noopener noreferrer" },
+    el("span", { textContent: t().readOriginal }), el("span", { textContent: "↗", ariaHidden: "true" }));
+  const fromFeed = full && full.readFullPage === false && points.length ? ` ${t().briefFromFeed}` : "";
+  article.append(
+    el("div", { className: "source-box" },
+      cta,
+      el("p", { className: "source-url", textContent: host }),
+      el("p", { className: "note", textContent: t().sourceNote(item.source) + fromFeed }),
+    ),
+  );
+  root.append(article);
+
+  const rel = relatedTo(item);
+  if (rel.length) root.append(sectionHead(t().related), grid(rel));
+}
+
+function goBack() {
+  if (history.state?.fromList) history.back();
+  else location.hash = "";
+}
+
+function parseRoute() {
+  const m = location.hash.match(/^#\/item\/([A-Za-z0-9-]{1,64})$/);
+  state.route = { itemId: m ? decodeURIComponent(m[1]) : null };
+}
+
 // ---------- chrome ----------
 function applyTheme() {
   const root = document.documentElement;
@@ -344,7 +468,7 @@ function renderChrome() {
     if (typeof v === "string") node.textContent = v;
   });
   document.querySelectorAll(".lang-switch button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.lang === state.lang)));
-  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === state.view.mode)));
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(!state.route.itemId && b.dataset.mode === state.view.mode)));
   const days = $("#days");
   days.replaceChildren(new Option(t().days1, "1"), new Option(t().days7, "7"), new Option(t().days30, "30"));
   days.value = String(state.view.days);
@@ -357,9 +481,10 @@ function render() {
   renderChrome();
   const root = $("#view");
   root.replaceChildren();
-  root.dataset.mode = state.view.mode;
+  root.dataset.mode = state.route.itemId ? "detail" : state.view.mode;
   if (state.status === "loading") root.append(messageBox(t().loading, "loading"));
   else if (state.status === "error") root.append(messageBox(t().error));
+  else if (state.route.itemId) renderDetail(root, state.route.itemId);
   else if (state.view.mode === "foryou") renderForYou(root);
   else renderHome(root);
   renderPrefs();
@@ -386,6 +511,10 @@ document.querySelectorAll(".tabs button").forEach((b) =>
   b.addEventListener("click", () => {
     state.view.mode = b.dataset.mode;
     persist();
+    if (state.route.itemId) {
+      location.hash = ""; // hashchange re-renders the list
+      return;
+    }
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }),
@@ -425,4 +554,28 @@ $("#prefs").addEventListener("close", (e) => {
   }
 });
 
+// Opening an article from a list: remember the scroll position and mark the history entry,
+// so "Back" returns to the same place in the list.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.('a[href^="#/item/"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault();
+  state.scrollBeforeDetail = window.scrollY;
+  history.replaceState({ ...(history.state ?? {}), scroll: window.scrollY }, "");
+  history.pushState({ fromList: true }, "", a.getAttribute("href"));
+  parseRoute();
+  render();
+  window.scrollTo({ top: 0 });
+});
+window.addEventListener("popstate", () => {
+  parseRoute();
+  render();
+  window.scrollTo({ top: state.route.itemId ? 0 : (history.state?.scroll ?? state.scrollBeforeDetail) });
+});
+window.addEventListener("hashchange", () => {
+  parseRoute();
+  render();
+});
+
+parseRoute();
 loadData();

@@ -9,6 +9,8 @@ The web page has two views:
 - **Home:** the latest news from every area, with no filter. It opens with the day's highlights (the most important item from each area), then lists news by day. Area chips with counts let you narrow it down in one tap.
 - **For you:** only the areas you picked, ranked by importance and by your ★ favorite languages.
 
+- **Article page:** every card opens a page inside the site with an objective brief written by the LLM (summary, 3–5 key points, and "what this means for you"), plus a prominent link to the full original on the official site.
+
 You can switch between PT-BR and EN at the top. The theme can be light, dark or automatic (it follows your system).
 
 Everything runs on the **Cloudflare free tier**: Workers, Cron Triggers, D1, Workers AI and static assets. It needs no paid API key.
@@ -20,6 +22,10 @@ Everything runs on the **Cloudflare free tier**: Workers, Cron Triggers, D1, Wor
 | For you | Mobile |
 |---|---|
 | ![For you](docs/screenshot-foryou.png) | ![Mobile](docs/screenshot-mobile.png) |
+
+| Article page |
+|---|
+| ![Article page](docs/screenshot-article.png) |
 
 > Screenshots use the built-in demo data (`/?demo=1`).
 
@@ -51,6 +57,11 @@ The free plan allows 50 subrequests per invocation, and both feed fetches and AI
 When a step hits a temporary limit (subrequest cap, rate limit, daily quota), the remaining items stay pending for the next step instead of being marked as failed. Every step is logged in the `runs` table.
 
 ## AI engineering highlights
+
+- **Reads the source, not just the teaser.** For blog posts, the pipeline fetches the original page and extracts the main text with the streaming `HTMLRewriter` (low CPU), capped at 6,000 characters. One LLM call then produces the classification, the summary, the key points and the impact, in both languages.
+  - It costs about 40 Workers AI neurons per item, so 100 items a day use under half of the free allowance.
+  - Briefs are generated once and served from D1, so readers never trigger model calls.
+  - The publisher's text is never stored: only the model's own-words brief and a link to the original.
 
 - **Structured output you can trust.** The model must return JSON that matches a closed taxonomy. The validator (`zod`) fixes small mistakes itself: it drops unknown techs, clamps importance and normalizes casing. It rejects structural errors.
 - **Self-repair, then graceful fallback.** When the output is invalid, the model sees its own answer and the validation error, then gets one more try. If that fails too, a heuristic classifier takes over, so no item is lost. Every item records which path produced it (`llm`, `llm-repaired` or `fallback`).
@@ -94,7 +105,8 @@ src/
   llm.ts         LLM provider abstraction
   sources.ts     the official sources (edit to add your own)
   taxonomy.ts    areas, techs and kinds
-  api.ts         /api/items, /api/taxonomy, /api/health, /api/admin/*
+  article.ts     fetch + extract the original article text (HTMLRewriter)
+  api.ts         /api/items, /api/items/:id, /api/taxonomy, /api/health, /api/admin/*
 web/             static page (vanilla JS, no build step)
 evals/           golden set + eval harness
 test/            unit tests (vitest)
