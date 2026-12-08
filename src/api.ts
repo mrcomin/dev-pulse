@@ -5,6 +5,7 @@ import { enrichItem, PROMPT_VERSION } from "./enrich";
 import { createLlm } from "./llm";
 import { runStep, type Env } from "./pipeline";
 import { handleWaitlist, waitlistCsv, waitlistStats } from "./waitlist";
+import { cosine, EMBED_MODEL, readEmbeddings, versionsConflict } from "./dedup";
 
 /** Headers sent on every API response. */
 const API_HEADERS: Record<string, string> = {
@@ -70,7 +71,23 @@ export function parseItemsQuery(url: URL): ItemsQuery {
 interface ItemRow {
   id: string; url: string; source_name: string; published_at: string; area: string; techs: string;
   kind: string; importance: number; title_pt: string; title_en: string; summary_pt: string; summary_en: string;
-  enrich_source: string;
+  enrich_source: string; also_in: string | null;
+}
+
+/** Other sources that reported the same story (items merged into this one). */
+const ALSO_IN_SQL = `(SELECT json_group_array(json_object('id', d.id, 'source', d.source_name, 'url', d.url))
+    FROM items d WHERE d.cluster_id = items.id AND d.id != items.id AND d.status IN ('done', 'refresh'))`;
+
+interface AlsoIn { id: string; source: string; url: string }
+function parseAlsoIn(v: string | null): AlsoIn[] {
+  try {
+    const a = JSON.parse(v ?? "[]");
+    return Array.isArray(a)
+      ? a.filter((x): x is AlsoIn => x && typeof x.source === "string" && typeof x.url === "string" && /^https?:\/\//.test(x.url))
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 async function listItems(q: ItemsQuery, env: Env) {
@@ -78,7 +95,12 @@ async function listItems(q: ItemsQuery, env: Env) {
 
   // Fully parameterized; area/tech values were already checked against the taxonomy.
   // 'refresh' = already published and waiting to be re-enriched: keep showing it meanwhile.
-  const where = ["status IN ('done', 'refresh')", "published_at >= ?"];
+  const where = [
+    "status IN ('done', 'refresh')",
+    "published_at >= ?",
+    // One card per story: hide items that were merged into another one (see src/dedup.ts).
+    "(cluster_id IS NULL OR cluster_id = id)",
+  ];
   const params: (string | number)[] = [since];
   if (q.areas.length) {
     where.push(`area IN (${q.areas.map(() => "?").join(",")})`);
@@ -92,7 +114,7 @@ async function listItems(q: ItemsQuery, env: Env) {
 
   const { results } = await env.DB.prepare(
     `SELECT id, url, source_name, published_at, area, techs, kind, importance,
-            title_pt, title_en, summary_pt, summary_en, enrich_source
+            title_pt, title_en, summary_pt, summary_en, enrich_source, ${ALSO_IN_SQL} AS also_in
        FROM items WHERE ${where.join(" AND ")}
       ORDER BY published_at DESC LIMIT ?`,
   ).bind(...params).all<ItemRow>();
@@ -109,6 +131,7 @@ async function listItems(q: ItemsQuery, env: Env) {
     title: { "pt-BR": r.title_pt, en: r.title_en },
     summary: { "pt-BR": r.summary_pt, en: r.summary_en },
     aiGenerated: r.enrich_source !== "fallback",
+    alsoIn: parseAlsoIn(r.also_in),
   }));
 }
 
@@ -137,7 +160,8 @@ async function itemDetail(id: string, url: URL, env: Env, ctx: ExecutionContext)
 
   const r = await env.DB.prepare(
     `SELECT id, url, source_name, published_at, area, techs, kind, importance, title_pt, title_en,
-            summary_pt, summary_en, enrich_source, points_pt, points_en, impact_pt, impact_en, content_source
+            summary_pt, summary_en, enrich_source, points_pt, points_en, impact_pt, impact_en, content_source,
+            ${ALSO_IN_SQL} AS also_in
        FROM items WHERE id = ? AND status IN ('done', 'refresh')`,
   ).bind(id).first<DetailRow>();
   if (!r) return json({ error: "not found" }, 404, { "cache-control": "public, max-age=60" });
@@ -159,6 +183,7 @@ async function itemDetail(id: string, url: URL, env: Env, ctx: ExecutionContext)
         impact: { "pt-BR": r.impact_pt ?? "", en: r.impact_en ?? "" },
         readFullPage: r.content_source === "page",
         aiGenerated: r.enrich_source !== "fallback",
+        alsoIn: parseAlsoIn(r.also_in),
       },
     },
     200,
@@ -185,6 +210,10 @@ async function cachedItems(url: URL, env: Env, ctx: ExecutionContext): Promise<R
   if (cache) ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
+
+const SimilarityInput = z.object({
+  pairs: z.array(z.object({ a: z.string().min(1).max(2000), b: z.string().min(1).max(2000), titleA: z.string().max(300).default(""), titleB: z.string().max(300).default("") })).min(1).max(50),
+});
 
 const EvalInput = z.object({
   title: z.string().min(1).max(300),
@@ -300,6 +329,30 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
       const slice = s === null ? null : [0, 1, 2].includes(Number(s)) ? Number(s) : 0;
       const limit = Math.min(20, Math.max(1, Number(url.searchParams.get("limit")) || 5));
       return json(await runStep(env, slice, `manual:${slice ?? "enrich"}`, { limit, maxMs: 90_000 }));
+    }
+
+    // Used by the dedup eval: embed text pairs and return their cosine similarity (nothing is stored).
+    if (req.method === "POST" && path === "/api/admin/similarity") {
+      if (!env.AI) return json({ error: "AI binding missing" }, 503);
+      const raw = await req.text();
+      if (raw.length > 256 * 1024) return json({ error: "payload too large" }, 413);
+      let body: unknown = null;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        /* handled below */
+      }
+      const parsed = SimilarityInput.safeParse(body);
+      if (!parsed.success) return json({ error: z.flattenError(parsed.error) }, 400);
+      const texts = parsed.data.pairs.flatMap((p) => [p.a, p.b]);
+      const vectors = readEmbeddings(await env.AI.run(EMBED_MODEL as Parameters<Ai["run"]>[0], { text: texts } as never));
+      return json({
+        model: EMBED_MODEL,
+        results: parsed.data.pairs.map((p, i) => ({
+          score: Number(cosine(vectors[2 * i]!, vectors[2 * i + 1]!).toFixed(4)),
+          versionConflict: versionsConflict(p.titleA, p.titleB),
+        })),
+      });
     }
 
     // Used by the eval harness: enrich one item without storing it.

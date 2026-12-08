@@ -84,6 +84,13 @@ The 2 remaining misses are genuinely ambiguous labels (a security patch release,
 
 ## AI engineering highlights
 
+- **Semantic de-duplication.** The same story often appears in 2–3 sources, such as a release feed, the project blog and the GitHub changelog.
+  - Every item is embedded with `bge-m3` (1024 dims, multilingual) and compared with the last days of news in **Cloudflare Vectorize**.
+  - Items close enough become one card that credits every source.
+  - A **version guard** stops the classic false positive: "Node 25.2 released" and "Node 25.3 released" look almost identical to an embedding model.
+  - The threshold comes from a labeled pairs eval ([`evals/dedup-report.md`](evals/dedup-report.md)), not a guess. Ties go to the stricter value, because a wrong merge hides a story.
+  - It fits the free tier: 30 days of vectors use under 40% of the storage, and old vectors are deleted automatically.
+
 - **Reads the source, not just the teaser.** For blog posts, the pipeline fetches the original page and extracts the main text with the streaming `HTMLRewriter` (low CPU), capped at 6,000 characters. One LLM call then produces the classification, the summary, the key points and the impact, in both languages.
   - It costs about 40 Workers AI neurons per item, so 100 items a day use under half of the free allowance.
   - Briefs are generated once and served from D1, so readers never trigger model calls.
@@ -165,7 +172,7 @@ curl -X POST "http://localhost:8787/api/admin/run?slice=0" -H "Authorization: Be
 - syncs `ADMIN_TOKEN`
 
 Set these repository secrets once (Settings → Secrets and variables → Actions):
-- `CLOUDFLARE_API_TOKEN`, with permissions *Workers Scripts: Edit*, *D1: Edit* and *Account Settings: Read*
+- `CLOUDFLARE_API_TOKEN`, with permissions *Workers Scripts: Edit*, *D1: Edit*, *Vectorize: Edit* and *Account Settings: Read*
 - `CLOUDFLARE_ACCOUNT_ID`
 - `ADMIN_TOKEN`
 
@@ -201,7 +208,7 @@ npm test
 
 ## Roadmap
 
-- [ ] Semantic dedup across sources (embeddings + Cloudflare Vectorize), so the same news from 3 blogs becomes one card
+- [x] Semantic dedup across sources (embeddings + Cloudflare Vectorize), so the same news from 3 blogs becomes one card
 - [ ] LLM-as-judge eval for summary faithfulness (does the summary claim anything that is not in the source?)
 - [ ] "Ask the feed": RAG over the last 30 days ("what changed in .NET this month?")
 - [ ] Weekly digest by email for the selected areas

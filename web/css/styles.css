@@ -591,6 +591,10 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
 }
 .btn-source { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; padding: 12px 22px; }
 .source-url { margin: 2px 0 0; font: 0.8rem var(--mono); color: var(--muted); }
+.more-sources { color: var(--accent); font-weight: 650; }
+.also-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: 0.84rem; color: var(--muted); }
+.also-in a { color: var(--c); font-weight: 600; text-decoration: none; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--c) 12%, transparent); }
+.also-in a:hover { text-decoration: underline; }
 .source-box .note { margin: 6px 0 0; font-size: 0.8rem; }
 
 .skeleton { display: grid; gap: 10px; margin-bottom: 22px; }

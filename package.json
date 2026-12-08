@@ -12,7 +12,8 @@
     "demo:data": "tsx scripts/make-demo.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "eval": "tsx evals/run-evals.ts"
+    "eval": "tsx evals/run-evals.ts",
+    "eval:dedup": "tsx evals/run-dedup-eval.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",

@@ -21,6 +21,13 @@ crons = ["0,10,20,30,40,50 10 * * *"]
 [ai]
 binding = "AI"
 
+# Semantic de-duplication: one 1024-dim vector (bge-m3) per item, kept 30 days.
+# Created automatically by the deploy workflow if it doesn't exist:
+#   npx wrangler vectorize create dev-pulse-items --dimensions=1024 --metric=cosine
+[[vectorize]]
+binding = "VECTORS"
+index_name = "dev-pulse-items"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "dev-pulse"
@@ -36,6 +43,8 @@ LLM_MODEL = "@cf/google/gemma-4-26b-a4b-it,@cf/mistralai/mistral-small-3.1-24b-i
 LLM_BASE_URL = ""
 # Max items sent to the LLM per cron step
 ENRICH_BATCH_SIZE = "20"
+# Cosine similarity above which two items are the same story (tuned by evals/dedup-report.md)
+DEDUP_THRESHOLD = "0.86"
 # Subrequest budget per invocation (free plan hard cap is 50; keep a margin)
 MAX_SUBREQUESTS = "45"
 # Ignore feed entries older than this on first sight (avoids backfilling years of releases)
