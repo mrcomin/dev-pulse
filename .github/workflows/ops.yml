@@ -16,6 +16,7 @@ on:
           - full-run           # fetch all feeds now (like the 07:00 run), then enrich
           - health             # only show the status summary
           - waitlist           # waitlist counts (no e-mails are ever printed)
+          - ask-check          # run the suggested questions (no cache) and show what each one found
       rounds:
         description: Enrich rounds (each handles up to 5 items, ~1-2 min)
         type: choice
@@ -61,6 +62,20 @@ jobs:
               r=$(api -X POST "$SITE/api/admin/run?slice=$slice")
               summary "- Feeds slice $slice: $(echo "$r" | jq -r '"\(.feedsOk) ok, \(.feedsFailed) failed, \(.itemsNew) new, \(.itemsEnriched) with AI"')"
             done
+          fi
+
+          if [ "$ACTION" = "ask-check" ]; then
+            summary "| Question | Understood | Retrieved | Answered | Sources |"
+            summary "|---|---|---|---|---|"
+            while IFS='|' read -r lang q; do
+              r=$(api -X POST "$SITE/api/admin/ask" -H 'content-type: application/json' -d "$(jq -nc --arg q "$q" --arg l "$lang" '{question:$q, lang:$l}')")
+              summary "| $q | $(echo "$r" | jq -c .understood) | $(echo "$r" | jq .retrieved) | $(echo "$r" | jq 'if .insufficient then "no" else "yes" end') | $(echo "$r" | jq '.sources | length') |"
+            done <<'Q'
+          pt-BR|Quais as novidades de IA esta semana?
+          pt-BR|Teve alguma falha de segurança importante?
+          pt-BR|O que mudou em frontend este mês?
+          Q
+            exit 0
           fi
 
           if [ "$ACTION" = "waitlist" ]; then
