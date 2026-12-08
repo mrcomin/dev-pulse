@@ -38,7 +38,8 @@ export const TOLERANCE = { enrichCases: 2, fallbackCases: 1, dedupF1: 0.05, ragA
 function faithRows(base: RunSummary, pr: RunSummary): GateRow[] {
   if (!pr.faith) return [];
   const p = pr.faith;
-  const b = base.faith;
+  // A base run where the judge failed (e.g. no judge endpoint on main yet) is not a baseline.
+  const b = base.faith && base.faith.judged > 0 ? base.faith : undefined;
   return [
     {
       check: "Faithfulness: claims backed by the source",
@@ -53,6 +54,13 @@ function faithRows(base: RunSummary, pr: RunSummary): GateRow[] {
       pr: String(p.counts.contradicted),
       rule: b ? `may rise ≤ ${TOLERANCE.contradictedRise}` : "no baseline yet",
       ok: !b || p.counts.contradicted <= b.counts.contradicted + TOLERANCE.contradictedRise,
+    },
+    {
+      check: "Faithfulness: briefs the judge could check",
+      base: b ? String(b.judged) : "n/a",
+      pr: `${p.judged}/${p.judged + p.judgeErrors}`,
+      rule: "≥ 90%",
+      ok: p.judged >= 0.9 * (p.judged + p.judgeErrors),
     },
   ];
 }

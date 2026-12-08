@@ -96,7 +96,17 @@ export async function judgeBrief(llm: LlmClient, input: JudgeInput): Promise<Jud
   let model: string | null = null;
   let lastError = "";
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await llm.chat(messages, { maxTokens: 1400, temperature: 0 });
+    let res;
+    try {
+      res = await llm.chat(messages, { maxTokens: 1400, temperature: 0 });
+    } catch (e) {
+      // Model unavailable, quota, timeout: report it, never count the brief as judged.
+      lastError = e instanceof Error ? e.message.slice(0, 200) : String(e);
+      return {
+        claims: [], counts: scoreClaims([]).counts, faithfulness: 0, model, tokens,
+        latencyMs: Date.now() - started, error: `judge call failed: ${lastError}`,
+      };
+    }
     model = res.model;
     tokens.input += res.inputTokens ?? 0;
     tokens.output += res.outputTokens ?? 0;

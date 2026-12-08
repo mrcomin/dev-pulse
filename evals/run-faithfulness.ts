@@ -38,7 +38,14 @@ await Promise.all(Array.from({ length: 2 }, async () => {
 }));
 
 const summary = summarizeFaithfulness(results);
+const errors = [...new Set(results.filter((r) => r.error).map((r) => r.error!.slice(0, 200)))];
+if (errors.length) console.log(`\nJudge errors (${summary.judgeErrors}):\n${errors.slice(0, 5).map((e) => `- ${e}`).join("\n")}`);
 const report = renderFaithfulness(summary, results, { date: new Date().toISOString().slice(0, 10), judge, writer: run.model ?? "unknown" });
 writeFileSync(`${OUT}faithfulness-report.md`, report);
 writeFileSync(`${OUT}faithfulness-results.json`, JSON.stringify({ date: new Date().toISOString(), judge, judgeVersion: JUDGE_VERSION, writer: run.model, summary, results }, null, 2) + "\n");
 console.log(`\n\n${report}`);
+// A run where the judge could not judge most briefs says nothing about faithfulness.
+if (summary.judged < Math.ceil(summary.cases / 2)) {
+  console.error(`Only ${summary.judged}/${summary.cases} briefs were judged.`);
+  process.exitCode = 1;
+}

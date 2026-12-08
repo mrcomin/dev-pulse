@@ -83,7 +83,7 @@ describe("eval gate: faithfulness", () => {
 
   it("is skipped when the PR has no faithfulness run, informational without a baseline", () => {
     expect(compareRuns(run(), run()).some((r) => r.check.startsWith("Faithfulness"))).toBe(false);
-    const rows = compareRuns(run(), withFaith(0.7, 5)).filter((r) => r.check.startsWith("Faithfulness"));
+    const rows = compareRuns(run(), withFaith(0.7, 5)).filter((r) => r.check.startsWith("Faithfulness") && !r.check.includes("could check"));
     expect(rows.every((r) => r.ok && r.rule === "no baseline yet")).toBe(true);
   });
 
@@ -91,5 +91,15 @@ describe("eval gate: faithfulness", () => {
     expect(failed(withFaith(0.95, 0), withFaith(0.92, 1))).toEqual([]);
     expect(failed(withFaith(0.95, 0), withFaith(0.85, 0))).toEqual(["Faithfulness: claims backed by the source"]);
     expect(failed(withFaith(0.95, 0), withFaith(0.95, 2))).toEqual(["Faithfulness: contradicted claims"]);
+  });
+});
+
+describe("eval gate: judge failures", () => {
+  const f = (judged: number, errors: number, faith = 0.95): RunSummary["faith"] => ({ faithfulness: faith, counts: { unsupported: 0, contradicted: 0 }, judged, judgeErrors: errors });
+  it("fails when the judge could not check the briefs, and ignores a broken baseline", () => {
+    const failed = (b: RunSummary, p: RunSummary) => compareRuns(b, p).filter((r) => !r.ok).map((r) => r.check);
+    expect(failed(run(), { ...run(), faith: f(0, 23, 0) })).toEqual(["Faithfulness: briefs the judge could check"]);
+    const rows = compareRuns({ ...run(), faith: f(0, 23, 0) }, { ...run(), faith: f(23, 0, 0.7) });
+    expect(rows.find((r) => r.check === "Faithfulness: claims backed by the source")!.rule).toBe("no baseline yet");
   });
 });

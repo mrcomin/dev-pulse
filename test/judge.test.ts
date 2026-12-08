@@ -91,3 +91,12 @@ describe("judge calibration", () => {
     expect(s.faithfulness).toBeCloseTo(0.8);
   });
 });
+
+describe("judge call failures", () => {
+  it("reports a failed model call instead of throwing", async () => {
+    const broken: LlmClient = { chat: async () => { throw new Error("5007: no such model"); } };
+    const r = await judgeBrief(broken, input);
+    expect(r.error).toMatch(/judge call failed: 5007/);
+    expect(r.claims).toEqual([]);
+  });
+});
