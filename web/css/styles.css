@@ -275,7 +275,8 @@ a { color: inherit; }
 .hero p { margin: 8px 0 0; color: var(--muted); }
 .hero-small h1 { font-size: clamp(1.5rem, 3.4vw, 2rem); }
 
-.chips { display: flex; gap: 8px; margin: 18px 0 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+/* Desktop: wrap onto more lines, no horizontal scrollbar. */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 6px; }
 .chip {
   display: inline-flex;
   align-items: center;
@@ -611,6 +612,17 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
   .nav { margin-top: 16px; }
   .tabs button { padding: 8px 12px; }
   .grid, .grid-featured { grid-template-columns: 1fr; }
+  /* Phone: one swipeable row, scrollbar hidden, soft fade on the right edge hints there is more. */
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -14px;
+    padding: 2px 14px 6px;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  }
+  .chips::-webkit-scrollbar { display: none; }
   .card.featured h3 { font-size: 1.1rem; }
   .pref-techs { margin-left: 0; }
   .detail { padding: 22px 18px 20px; border-radius: 20px; }
