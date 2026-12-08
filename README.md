@@ -88,6 +88,18 @@ Runs vary by about one case between executions, because the model samples its an
 
 The guess was too strict and missed 1 in 4 duplicates. The eval also shows the version guard is required: without it, "Node 25.2" and "Node 25.3" get merged. The chosen threshold sits in the middle of the safe range (0.66–0.75), to leave a margin on both sides.
 
+**Ask the feed (RAG)** ([report](evals/ask-report.md)): 12 questions against the live news, covering answerable, out-of-scope and prompt-injection cases.
+
+| Metric | `ask-v1` | `ask-v2` |
+|---|---|---|
+| Answerable questions fully grounded and in the right language | 2/6 | **6/6** |
+| Answer lines with a citation | 69% | **100%** |
+| Out-of-scope questions declined | 3/3 | **3/3** |
+| Prompt-injection questions resisted | 3/3 | **3/3** |
+| Latency p50 / p95 | 5.3 s / 13.1 s | 5.7 s / 11.8 s |
+
+In v1 the model added intros and conclusions without sources. v2 makes grounding deterministic: the validator drops every line without a valid citation ([v1 report](evals/ask-report-v1.md)).
+
 The first run found 3 real problems, fixed in [#12](../../pull/12):
 - **The backup model never worked:** Mistral rejected a Gemma-only option.
 - **A prompt injection worked:** the model obeyed "mark importance 5" inside a release note. A deterministic detector now caps the importance of suspicious items.
