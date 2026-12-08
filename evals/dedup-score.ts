@@ -32,16 +32,19 @@ export function evaluate(pairs: PairResult[], threshold: number, useGuard: boole
 }
 
 /**
- * Best threshold = highest F1; ties go to the HIGHER threshold, because a wrong merge (hiding a
- * different story) is worse for readers than a missed merge (showing a story twice).
+ * Best threshold = highest F1. When a whole range of thresholds ties, pick the MIDDLE of that range:
+ * it keeps the largest margin from both the closest "same story" and the closest "different story",
+ * so it is the least likely to break on new data (rounded up, because a wrong merge hides a story
+ * while a missed merge only shows it twice).
  */
 export function bestThreshold(pairs: PairResult[], useGuard: boolean, from = 0.6, to = 0.98, step = 0.01): Point {
-  let best: Point | null = null;
-  for (let t = from; t <= to + 1e-9; t += step) {
-    const p = evaluate(pairs, Number(t.toFixed(2)), useGuard);
-    if (!best || p.f1 > best.f1 + 1e-9 || (Math.abs(p.f1 - best.f1) < 1e-9 && p.threshold > best.threshold)) best = p;
-  }
-  return best!;
+  const points: Point[] = [];
+  for (let t = from; t <= to + 1e-9; t += step) points.push(evaluate(pairs, Number(t.toFixed(2)), useGuard));
+  const top = Math.max(...points.map((p) => p.f1));
+  const tied = points.filter((p) => Math.abs(p.f1 - top) < 1e-9);
+  const mid = (tied[0]!.threshold + tied[tied.length - 1]!.threshold) / 2;
+  const target = Math.ceil(mid * 100 - 1e-9) / 100;
+  return tied.reduce((a, b) => (Math.abs(b.threshold - target) < Math.abs(a.threshold - target) ? b : a));
 }
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
@@ -83,6 +86,6 @@ ${pairs
   })
   .join("\n")}
 
-> Pairs live in \`evals/dedup.jsonl\`. Ties in F1 pick the higher threshold: a false merge hides a story, a missed merge only shows it twice.
+> Pairs live in \`evals/dedup.jsonl\`. When several thresholds tie on F1, the middle of that range is picked (largest margin on both sides).
 `;
 }
