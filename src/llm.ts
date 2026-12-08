@@ -52,6 +52,17 @@ export function isRetryLater(message: string): boolean {
 
 export class RetryLaterError extends Error {}
 
+/**
+ * Extra options per model family. Reasoning models (Gemma 4, Qwen 3) are told not to "think";
+ * other models get nothing extra — Mistral, for example, rejects chat_template_kwargs (error 8007),
+ * which the evals caught: the backup model was failing on every call.
+ */
+export function modelOptions(model: string): Record<string, unknown> {
+  if (/gemma-4|qwen3/i.test(model)) return { chat_template_kwargs: { enable_thinking: false } };
+  if (/gpt-oss/i.test(model)) return { reasoning: { effort: "low" } };
+  return {};
+}
+
 /** A single model call taking longer than this is abandoned and the next model is tried. */
 export const CALL_TIMEOUT_MS = 45_000;
 
@@ -145,10 +156,7 @@ export function createLlm(env: LlmEnv, onCall?: () => void, timeoutMs?: number):
             max_tokens: maxTokens,
             max_completion_tokens: maxTokens,
             temperature,
-            // This is a short extraction task: turn off "thinking" on reasoning models (Gemma 4, Qwen 3).
-            // Models that don't know these options ignore them.
-            chat_template_kwargs: { enable_thinking: false },
-            reasoning_effort: "low",
+            ...modelOptions(model),
           } as never,
         ),
       onCall,

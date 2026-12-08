@@ -50,11 +50,15 @@ describe("model fallback", () => {
     expect(calls).toEqual(["@cf/slow", "@cf/fast"]);
   });
 
-  it("asks reasoning models not to think", async () => {
-    let inputs: Record<string, unknown> = {};
-    const ai = { run: async (_m: string, i: Record<string, unknown>) => ((inputs = i), { response: good }) } as unknown as Ai;
-    await createLlm({ AI: ai, LLM_MODEL: "@cf/x" }).chat([]);
-    expect(inputs.chat_template_kwargs).toEqual({ enable_thinking: false });
+  it("asks reasoning models not to think, and sends nothing extra to other models", async () => {
+    const seen: Record<string, Record<string, unknown>> = {};
+    const ai = { run: async (m: string, i: Record<string, unknown>) => ((seen[m] = i), { response: good }) } as unknown as Ai;
+    await createLlm({ AI: ai, LLM_MODEL: "@cf/google/gemma-4-26b-a4b-it" }).chat([]);
+    await createLlm({ AI: ai, LLM_MODEL: "@cf/mistralai/mistral-small-3.1-24b-instruct" }).chat([]);
+    expect(seen["@cf/google/gemma-4-26b-a4b-it"]!.chat_template_kwargs).toEqual({ enable_thinking: false });
+    // Mistral rejects chat_template_kwargs (error 8007): found by the production evals.
+    expect(seen["@cf/mistralai/mistral-small-3.1-24b-instruct"]).not.toHaveProperty("chat_template_kwargs");
+    expect(seen["@cf/mistralai/mistral-small-3.1-24b-instruct"]).not.toHaveProperty("reasoning_effort");
   });
 
   it("fails when every model is gone", async () => {
