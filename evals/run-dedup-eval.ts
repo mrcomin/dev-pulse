@@ -5,8 +5,8 @@
  *
  *   DEVPULSE_URL=... ADMIN_TOKEN=... npm run eval:dedup
  */
-import { readFileSync, writeFileSync } from "node:fs";
-import { renderDedupReport, type PairResult } from "./dedup-score";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { bestThreshold, evaluate, renderDedupReport, type PairResult } from "./dedup-score";
 import { DEFAULT_THRESHOLD } from "../src/dedup";
 
 const BASE = (process.env.DEVPULSE_URL ?? "http://localhost:8787").replace(/\/$/, "");
@@ -16,6 +16,12 @@ if (!TOKEN) {
   process.exit(1);
 }
 const configured = Number(process.env.DEDUP_THRESHOLD) || DEFAULT_THRESHOLD;
+/** Where to write outputs (default: next to this script). Used by CI to keep runs apart. */
+const OUT = process.env.EVAL_OUT ? `${process.env.EVAL_OUT.replace(/\/$/, "")}/` : new URL("./", import.meta.url).pathname;
+mkdirSync(OUT, { recursive: true });
+/** Optional: evaluate one specific model instead of the configured chain. */
+const MODEL = process.env.EVAL_MODEL || undefined;
+
 
 interface Pair { id: string; same: boolean; a: string; b: string; titleA: string; titleB: string }
 const pairs: Pair[] = readFileSync(new URL("./dedup.jsonl", import.meta.url), "utf8")
@@ -32,5 +38,9 @@ const data = (await res.json()) as { model: string; results: { score: number; ve
 
 const results: PairResult[] = pairs.map((p, i) => ({ id: p.id, same: p.same, ...data.results[i]! }));
 const report = renderDedupReport(results, { date: new Date().toISOString().slice(0, 10), model: data.model, configured });
-writeFileSync(new URL("./dedup-report.md", import.meta.url), report);
+writeFileSync(`${OUT}dedup-report.md`, report);
+writeFileSync(
+  `${OUT}dedup-results.json`,
+  JSON.stringify({ model: data.model, configured: evaluate(results, configured, true), best: bestThreshold(results, true), results }, null, 2) + "\n",
+);
 console.log(report);

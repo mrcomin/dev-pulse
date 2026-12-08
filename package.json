@@ -2,7 +2,7 @@
   "name": "dev-pulse",
   "version": "0.1.0",
   "private": true,
-  "description": "Daily AI agent that tracks what's new in backend, frontend, databases, data, QA, AI, DevOps and security \u2014 with a bilingual (PT-BR/EN) personalized feed.",
+  "description": "Daily AI agent that tracks what's new in backend, frontend, databases, data, QA, AI, DevOps and security — with a bilingual (PT-BR/EN) personalized feed.",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -14,7 +14,8 @@
     "test": "vitest run",
     "eval": "tsx evals/run-evals.ts",
     "eval:dedup": "tsx evals/run-dedup-eval.ts",
-    "eval:ask": "tsx evals/run-ask-eval.ts"
+    "eval:ask": "tsx evals/run-ask-eval.ts",
+    "eval:models": "tsx evals/run-models.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",

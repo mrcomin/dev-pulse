@@ -1,0 +1,117 @@
+name: eval-gate
+
+# Blocks pull requests that make the AI worse.
+# For PRs that touch prompts, models, retrieval or their config, this workflow:
+#   1. uploads the PR as a *preview version* of the Worker (not deployed; production is untouched)
+#   2. runs the three eval suites against production (main) and the preview, in the same job
+#   3. compares them (evals/gate.ts), comments the table on the PR, and fails on a regression
+# Cost: ~2 x 36 LLM calls (~1.8k Workers AI neurons) per run.
+on:
+  pull_request:
+    paths:
+      - "src/enrich.ts"
+      - "src/ask.ts"
+      - "src/llm.ts"
+      - "src/dedup.ts"
+      - "src/taxonomy.ts"
+      - "src/prompt-version.ts"
+      - "src/ask-version.ts"
+      - "wrangler.toml"
+      - "evals/**"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number to evaluate (its head branch is checked out)
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: eval-gate-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    # Never run with secrets for pull requests coming from forks.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 40
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+      PROD: https://dev-pulse.mrclab.workers.dev
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Resolve the PR head
+        id: head
+        run: |
+          sha=$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq .head.sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.head.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Upload the PR as a preview version
+        id: preview
+        run: |
+          id=$(npx wrangler d1 list --json | jq -r '.[] | select(.name == "dev-pulse") | .uuid')
+          sed -i "s/REPLACE_WITH_YOUR_D1_DATABASE_ID/$id/" wrangler.toml
+          npx wrangler versions upload --preview-alias "pr-$PR_NUMBER" --message "eval-gate PR #$PR_NUMBER" | tee upload.log
+          url=$(grep -oE "https://pr-$PR_NUMBER-[a-z0-9.-]+\.workers\.dev" upload.log | head -1)
+          if [ -z "$url" ]; then echo "::error::No preview URL in the upload output"; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          # Give the new version a moment to propagate.
+          for i in $(seq 1 12); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/taxonomy")" = "200" ] && break
+            sleep 5
+          done
+
+      - name: Evals on production (main)
+        env:
+          DEVPULSE_URL: ${{ env.PROD }}
+          EVAL_OUT: out/base
+        run: npm run eval && npm run eval:dedup && npm run eval:ask
+
+      - name: Evals on this PR (preview)
+        env:
+          DEVPULSE_URL: ${{ steps.preview.outputs.url }}
+          EVAL_OUT: out/pr
+        run: npm run eval && npm run eval:dedup && npm run eval:ask
+
+      - name: Compare
+        id: gate
+        env:
+          GITHUB_SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          set +e
+          npx tsx evals/run-gate.ts out/base out/pr
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat out/pr/gate.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on the PR
+        if: always() && steps.gate.outputs.status != ''
+        run: |
+          marker='<!-- devpulse-eval-gate -->'
+          existing=$(gh api "repos/${{ github.repository }}/issues/$PR_NUMBER/comments" --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -1)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$existing" -F body=@out/pr/gate.md >/dev/null
+          else
+            gh api "repos/${{ github.repository }}/issues/$PR_NUMBER/comments" -F body=@out/pr/gate.md >/dev/null
+          fi
+
+      - name: Block on regression
+        if: steps.gate.outputs.status != '0'
+        run: |
+          echo "::error::Eval regression — see the table in the PR comment."
+          exit 1

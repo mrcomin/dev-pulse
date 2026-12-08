@@ -216,7 +216,11 @@ const SimilarityInput = z.object({
   pairs: z.array(z.object({ a: z.string().min(1).max(2000), b: z.string().min(1).max(2000), titleA: z.string().max(300).default(""), titleB: z.string().max(300).default("") })).min(1).max(50),
 });
 
+/** Admin-only: evaluate a specific Workers AI model instead of the configured chain. */
+const ModelOverride = z.string().regex(/^@cf\/[a-z0-9._-]+\/[a-z0-9._-]{2,80}$/i).optional();
+
 const EvalInput = z.object({
+  model: ModelOverride,
   title: z.string().min(1).max(300),
   snippet: z.string().max(2000).default(""),
   url: z.url({ protocol: /^https?$/ }).default("https://example.com/item"),
@@ -437,9 +441,12 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
 
     // Used by the RAG eval: same pipeline as /api/ask, without cache or limits.
     if (req.method === "POST" && path === "/api/admin/ask") {
-      const parsed = AskInput.safeParse(await req.json().catch(() => null));
-      if (!parsed.success) return json({ error: z.flattenError(parsed.error) }, 400);
-      return json(await answerQuestion(env, createLlm(env), parsed.data));
+      const body = await req.json().catch(() => null);
+      const parsed = AskInput.safeParse(body);
+      const model = ModelOverride.safeParse((body as { model?: unknown } | null)?.model);
+      if (!parsed.success || !model.success) return json({ error: "invalid input" }, 400);
+      const llm = createLlm(model.data ? { ...env, LLM_MODEL: model.data } : env);
+      return json(await answerQuestion(env, llm, parsed.data));
     }
 
     // Used by the eval harness: enrich one item without storing it.
@@ -457,7 +464,8 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
       }
       const parsed = EvalInput.safeParse(body);
       if (!parsed.success) return json({ error: z.flattenError(parsed.error) }, 400);
-      return json(await enrichItem(createLlm(env), parsed.data));
+      const { model, ...item } = parsed.data;
+      return json(await enrichItem(createLlm(model ? { ...env, LLM_MODEL: model } : env), item));
     }
   }
 
