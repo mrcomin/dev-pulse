@@ -548,6 +548,7 @@ function renderChrome() {
 
 function render() {
   renderChrome();
+  countVisit();
   waitlist.refresh();
   const root = $("#view");
   root.replaceChildren();
@@ -671,6 +672,31 @@ const askBox = createAsk({
     }
   },
 });
+
+// ---------- visit counter (privacy-friendly, see src/visits.ts) ----------
+// No cookies or ids. Skipped for Do Not Track / Global Privacy Control, and for the owner:
+// open the site once with ?notrack to stop counting this browser (?track to count again).
+const tracking = (() => {
+  const p = new URLSearchParams(location.search);
+  if (p.has("notrack")) store.set("notrack", true);
+  if (p.has("track")) store.set("notrack", false);
+  return !store.get("notrack", false) && navigator.doNotTrack !== "1" && !navigator.globalPrivacyControl && !navigator.webdriver && !state.demo;
+})();
+let firstHit = true;
+let lastHit = "";
+function countVisit() {
+  if (!tracking) return;
+  const page = state.route.itemId ? "item" : state.route.page ?? state.view.mode;
+  const key = `${page}:${state.route.itemId ?? ""}`;
+  if (key === lastHit) return;
+  lastHit = key;
+  const body = JSON.stringify(firstHit ? { page, ref: document.referrer || undefined } : { page });
+  firstHit = false;
+  try {
+    navigator.sendBeacon?.("/api/hit", new Blob([body], { type: "application/json" })) ||
+      fetch("/api/hit", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {});
+  } catch { /* counting must never break the page */ }
+}
 
 parseRoute();
 loadData();
