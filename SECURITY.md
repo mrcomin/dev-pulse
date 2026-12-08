@@ -10,8 +10,9 @@ Please use **GitHub → Security → Report a vulnerability** (private vulnerabi
 
 | Surface | Who can reach it |
 |---|---|
-| `GET /api/items`, `/api/taxonomy`, `/api/health` | Anyone |
-| `/api/admin/*` (manual runs, eval endpoint, detailed health) | Holder of `ADMIN_TOKEN` |
+| `GET /api/items`, `/api/taxonomy`, `/api/health`, `/api/stats` (aggregates only, edge-cached 10 min) | Anyone |
+| `/api/admin/*` (manual runs, eval endpoints, eval history writes, detailed health) | Holder of `ADMIN_TOKEN` |
+| PR preview versions (eval gate) | Created only for PRs from this repository, never from forks |
 | Feed content (RSS/Atom) | Whoever controls, or compromises, one of the ~47 sources |
 | LLM output | Indirectly, anyone who can put text in a feed (prompt injection) |
 | Browser storage (preferences) | The user themselves |
@@ -20,6 +21,7 @@ Please use **GitHub → Security → Report a vulnerability** (private vulnerabi
 
 | Threat | Control | Where |
 |---|---|---|
+| Junk or model text leaking onto the public quality page | Eval summaries validated per suite with strict schemas (unknown keys stripped, ranges checked, 64 KB cap) on write and again on read | `src/stats.ts` |
 | **SQL injection** through filters | Every query is parameterized. `areas` and `techs` must exist in the taxonomy; `days` and `limit` must be one of a few fixed values. | `src/api.ts` → `parseItemsQuery` |
 | **Brute-forcing / timing the admin token** | Token compared in constant time. The admin API **fails closed** when the secret is missing or shorter than 32 characters. | `src/api.ts` → `isAdmin` |
 | **Flooding the public API** to burn the free D1 quota | `/api/items` responses are cached at the edge for 5 minutes under a normalized key, so repeated requests never reach the database. You can also add a Cloudflare rate-limiting rule (free on all plans) for `/api/*`. | `src/api.ts` → `cachedItems` |

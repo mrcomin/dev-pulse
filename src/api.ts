@@ -7,6 +7,7 @@ import { runStep, type Env } from "./pipeline";
 import { handleWaitlist, hashIp, waitlistCsv, waitlistStats } from "./waitlist";
 import { answerQuestion, AskInput, normalizeQuestion, detectWindowDays } from "./ask";
 import { cosine, EMBED_MODEL, readEmbeddings, versionsConflict } from "./dedup";
+import { publicStats, saveEvalRun } from "./stats";
 
 /** Headers sent on every API response. */
 const API_HEADERS: Record<string, string> = {
@@ -194,6 +195,17 @@ async function itemDetail(id: string, url: URL, env: Env, ctx: ExecutionContext)
   return res;
 }
 
+/** Quality page data: aggregates only, cached at the edge for 10 minutes. */
+async function cachedStats(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const key = new Request(`${url.origin}/api/stats`);
+  const cache = typeof caches !== "undefined" ? caches.default : undefined;
+  const hit = await cache?.match(key);
+  if (hit) return hit;
+  const res = json(await publicStats(env), 200, { "cache-control": "public, max-age=600" });
+  if (cache) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+
 /**
  * /api/items is public, so responses are cached at the edge (Cache API, free):
  * repeated requests — or a flood of them — are served without touching D1.
@@ -287,6 +299,7 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
     if (path === "/api/taxonomy") return json({ areas: AREAS }, 200, { "cache-control": "public, max-age=3600" });
     if (path === "/api/items") return cachedItems(url, env, ctx);
     if (path.startsWith("/api/items/")) return itemDetail(path.slice("/api/items/".length), url, env, ctx);
+    if (path === "/api/stats") return cachedStats(url, env, ctx);
     if (path === "/api/health") {
       // Public view: only "is it alive". Error details stay behind the admin token.
       const last = await env.DB.prepare(`SELECT finished_at, error IS NULL AS ok FROM runs ORDER BY id DESC LIMIT 1`)
@@ -395,6 +408,16 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
 
     // Manual run of one cron step: POST /api/admin/run?slice=0|1|2  (omit slice = enrich only)
     if (req.method === "GET" && path === "/api/admin/waitlist") return json(await waitlistStats(env.DB));
+    // CI posts each production eval run here (summary only, validated per suite).
+    if (req.method === "POST" && path === "/api/admin/evals") {
+      if (Number(req.headers.get("content-length") ?? 0) > 64_000) return json({ error: "too large" }, 413);
+      const text = await req.text();
+      if (text.length > 64_000) return json({ error: "too large" }, 413);
+      let body: unknown = null;
+      try { body = JSON.parse(text); } catch { /* invalid */ }
+      const saved = await saveEvalRun(env.DB, body);
+      return json(saved, saved.ok ? 201 : 400);
+    }
     if (req.method === "GET" && path === "/api/admin/waitlist.csv") {
       return new Response(await waitlistCsv(env.DB), {
         headers: {

@@ -2,6 +2,7 @@ import { AREA_ICONS, LANGS, STRINGS } from "./i18n.js";
 import { applyView, countByArea, groupByDay, highlights } from "./rank.js";
 import { createWaitlist } from "./waitlist.js";
 import { createAsk } from "./ask.js";
+import { renderQuality } from "./quality.js";
 
 // ---------- storage (best effort: the page still works if storage is blocked) ----------
 const store = {
@@ -47,7 +48,7 @@ const state = {
   prefs: sanitizePrefs(store.get("prefs", null)), // { areas: string[], favTechs: string[] } — null until the user sets it up
   view: sanitizeView(store.get("view", {})),
   homeArea: "all",
-  route: { itemId: null }, // set from the URL hash: #/item/<id>
+  route: { itemId: null, page: null }, // set from the URL hash: #/item/<id> or #/quality
   details: new Map(), // id -> full item (with brief), fetched on demand
   demoAll: [], // full demo items (they already include the brief)
   scrollBeforeDetail: 0,
@@ -472,7 +473,7 @@ function goBack() {
 
 function parseRoute() {
   const m = location.hash.match(/^#\/item\/([A-Za-z0-9-]{1,64})$/);
-  state.route = { itemId: m ? decodeURIComponent(m[1]) : null };
+  state.route = { itemId: m ? decodeURIComponent(m[1]) : null, page: location.hash === "#/quality" ? "quality" : null };
 }
 
 // ---------- chrome ----------
@@ -499,7 +500,13 @@ function renderChrome() {
     if (typeof v === "string") node.textContent = v;
   });
   document.querySelectorAll(".lang-switch button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.lang === state.lang)));
-  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(!state.route.itemId && b.dataset.mode === state.view.mode)));
+  document.querySelectorAll(".tabs button").forEach((b) =>
+    b.setAttribute(
+      "aria-selected",
+      String(b.dataset.page ? state.route.page === b.dataset.page : !state.route.itemId && !state.route.page && b.dataset.mode === state.view.mode),
+    ),
+  );
+  $("#days").hidden = state.route.page === "quality";
   const days = $("#days");
   days.replaceChildren(new Option(t().days1, "1"), new Option(t().days7, "7"), new Option(t().days30, "30"));
   days.value = String(state.view.days);
@@ -513,8 +520,9 @@ function render() {
   waitlist.refresh();
   const root = $("#view");
   root.replaceChildren();
-  root.dataset.mode = state.route.itemId ? "detail" : state.view.mode;
-  if (state.status === "loading") root.append(messageBox(t().loading, "loading"));
+  root.dataset.mode = state.route.itemId ? "detail" : state.route.page ?? state.view.mode;
+  if (state.route.page === "quality") renderQuality(root, { lang: state.lang, onReady: () => state.route.page === "quality" && render() });
+  else if (state.status === "loading") root.append(messageBox(t().loading, "loading"));
   else if (state.status === "error") root.append(messageBox(t().error));
   else if (state.route.itemId) renderDetail(root, state.route.itemId);
   else if (state.view.mode === "foryou") renderForYou(root);
@@ -541,9 +549,14 @@ document.querySelectorAll(".lang-switch button").forEach((b) =>
 );
 document.querySelectorAll(".tabs button").forEach((b) =>
   b.addEventListener("click", () => {
+    if (b.dataset.page) {
+      location.hash = `#/${b.dataset.page}`;
+      window.scrollTo({ top: 0 });
+      return;
+    }
     state.view.mode = b.dataset.mode;
     persist();
-    if (state.route.itemId) {
+    if (state.route.itemId || state.route.page) {
       location.hash = ""; // hashchange re-renders the list
       return;
     }

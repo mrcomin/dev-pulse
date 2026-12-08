@@ -1,7 +1,8 @@
 name: eval
 
-# Runs the golden-set evals against the production model (nothing is stored)
-# and shows the scorecard in the job summary. The report is also kept as an artifact.
+# Runs the golden-set evals against the production model, shows the scorecard in the job
+# summary, keeps the report as an artifact and records the summaries in the eval history
+# (shown on the public /quality page).
 # Cost: ~23 LLM calls (~600 Workers AI neurons) + one embedding call for the dedup pairs.
 on:
   workflow_dispatch:
@@ -51,6 +52,12 @@ jobs:
           if [ -f evals/report.md ]; then cat evals/report.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f evals/dedup-report.md ]; then cat evals/dedup-report.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f evals/ask-report.md ]; then cat evals/ask-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Record in the eval history
+        if: always()
+        run: npx tsx evals/publish.ts
+        env:
+          DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

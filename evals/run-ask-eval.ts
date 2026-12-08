@@ -40,5 +40,5 @@ for (const c of cases) {
 
 const report = renderAskReport(results, { date: new Date().toISOString().slice(0, 10), promptVersion: ASK_PROMPT_VERSION });
 writeFileSync(`${OUT}ask-report.md`, report);
-writeFileSync(`${OUT}ask-results.json`, JSON.stringify({ summary: summarizeAsk(results), results }, null, 2) + "\n");
+writeFileSync(`${OUT}ask-results.json`, JSON.stringify({ version: ASK_PROMPT_VERSION, summary: summarizeAsk(results), results }, null, 2) + "\n");
 console.log(`\n\n${report}`);
