@@ -186,6 +186,7 @@ src/
   api.ts         /api/items, /api/items/:id, /api/taxonomy, /api/health, /api/stats, /api/admin/*
   stats.ts       public quality page data + validated eval history
   visits.ts      privacy-friendly visit counter (aggregates only, admin report)
+  search.ts      text search: accent-insensitive, every word must match, title matches rank first
   pricing.ts     Workers AI prices in neurons (cost per item, per question, per day)
 web/             static page (vanilla JS, no build step)
 evals/           golden set + eval harness
@@ -263,6 +264,7 @@ npm test
 - [x] Eval-gated pull requests (preview version vs production, PR comment, block on regression)
 - [x] Model comparison by eval: quality × latency × cost
 - [x] Public quality page with the live eval history (`#/quality`)
+- [x] Text search over the last 30 days (accent-insensitive, both languages, tech and area names, highlighted matches)
 - [x] End-to-end tests (Playwright, desktop + mobile, axe accessibility) in the required CI check
 - [ ] Weekly digest by email for the selected areas
 - [ ] Sync preferences across devices (accounts)

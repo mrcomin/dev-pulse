@@ -10,6 +10,7 @@ import { cosine, EMBED_MODEL, readEmbeddings, versionsConflict } from "./dedup";
 import { publicStats, saveEvalRun } from "./stats";
 import { DEFAULT_JUDGE_MODEL, JudgeInput, judgeBrief } from "./judge";
 import { recordHit, visitsReport } from "./visits";
+import { queryTerms, rank, SEARCH_DAYS, toDoc } from "./search";
 
 /** Headers sent on every API response. */
 const API_HEADERS: Record<string, string> = {
@@ -123,7 +124,11 @@ async function listItems(q: ItemsQuery, env: Env) {
       ORDER BY published_at DESC LIMIT ?`,
   ).bind(...params).all<ItemRow>();
 
-  return results.map((r) => ({
+  return results.map(toPublicItem);
+}
+
+function toPublicItem(r: ItemRow) {
+  return {
     id: r.id,
     url: r.url,
     source: r.source_name,
@@ -136,7 +141,39 @@ async function listItems(q: ItemsQuery, env: Env) {
     summary: { "pt-BR": r.summary_pt, en: r.summary_en },
     aiGenerated: r.enrich_source !== "fallback",
     alsoIn: parseAlsoIn(r.also_in),
-  }));
+  };
+}
+
+/** Text search over the last 30 days (src/search.ts), cached at the edge per normalized query. */
+async function searchItems(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const terms = queryTerms(url.searchParams.get("q") ?? "");
+  if (!terms.length) return json({ items: [], terms }, 200, { "cache-control": "public, max-age=300" });
+  const key = new Request(`${url.origin}/api/search?q=${encodeURIComponent(terms.join(" "))}`);
+  const cache = typeof caches !== "undefined" ? caches.default : undefined;
+  const hit = await cache?.match(key);
+  if (hit) return hit;
+
+  const since = new Date(Date.now() - SEARCH_DAYS * 86_400_000).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT id, published_at, title_pt, title_en, summary_pt, summary_en, source_name, techs, area
+       FROM items WHERE status IN ('done', 'refresh') AND (cluster_id IS NULL OR cluster_id = id) AND published_at >= ?
+      ORDER BY published_at DESC LIMIT 3000`,
+  ).bind(since).all<Parameters<typeof toDoc>[0]>();
+  const ids = rank(results.map(toDoc), terms);
+
+  let items: ReturnType<typeof toPublicItem>[] = [];
+  if (ids.length) {
+    const rows = await env.DB.prepare(
+      `SELECT id, url, source_name, published_at, area, techs, kind, importance,
+              title_pt, title_en, summary_pt, summary_en, enrich_source, ${ALSO_IN_SQL} AS also_in
+         FROM items WHERE id IN (${ids.map(() => "?").join(",")})`,
+    ).bind(...ids).all<ItemRow>();
+    const byId = new Map(rows.results.map((r) => [r.id, r]));
+    items = ids.map((id) => byId.get(id)).filter((r): r is ItemRow => !!r).map(toPublicItem);
+  }
+  const res = json({ items, terms }, 200, { "cache-control": "public, max-age=300" });
+  if (cache) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
 }
 
 interface DetailRow extends ItemRow {
@@ -302,6 +339,7 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
     if (path === "/api/items") return cachedItems(url, env, ctx);
     if (path.startsWith("/api/items/")) return itemDetail(path.slice("/api/items/".length), url, env, ctx);
     if (path === "/api/stats") return cachedStats(url, env, ctx);
+    if (path === "/api/search") return searchItems(url, env, ctx);
     if (path === "/api/health") {
       // Public view: only "is it alive". Error details stay behind the admin token.
       const last = await env.DB.prepare(`SELECT finished_at, error IS NULL AS ok FROM runs ORDER BY id DESC LIMIT 1`)

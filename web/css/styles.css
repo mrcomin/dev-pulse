@@ -172,14 +172,16 @@ a { color: inherit; }
   backdrop-filter: saturate(160%) blur(14px);
   -webkit-backdrop-filter: saturate(160%) blur(14px);
 }
+/* Full-width line under the header. border-image outset paints past the edges without
+   making the page wider (the old -100vmax box was 3,700px wide and caused sideways scroll). */
 .top::after {
   content: "";
   position: absolute;
-  left: -100vmax;
-  right: -100vmax;
+  left: 0;
+  right: 0;
   bottom: 0;
   height: 1px;
-  background: color-mix(in srgb, var(--border) 70%, transparent);
+  border-image: linear-gradient(color-mix(in srgb, var(--border) 70%, transparent) 0 0) fill 0 / 0 / 0 100vmax;
 }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; min-width: 0; }
 .logo {
@@ -884,3 +886,37 @@ g.is-hover rect { opacity: 0.8; }
   .q-section { padding: 16px 14px; border-radius: 16px; }
   .q-tile-value { font-size: 1.4rem; }
 }
+
+/* =========================================================
+   Text search (home)
+   ========================================================= */
+.search { position: relative; display: flex; align-items: center; margin: 18px 0 12px; }
+.search-icon { position: absolute; left: 16px; color: var(--muted); font-size: 1.15rem; pointer-events: none; }
+.search-input {
+  width: 100%;
+  padding: 12px 44px 12px 42px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  box-shadow: var(--shadow);
+}
+.search-input::placeholder { color: var(--muted); }
+.search-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.search-input::-webkit-search-cancel-button { display: none; }
+.search-clear {
+  position: absolute;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.search-clear:hover { color: var(--text); }
+.card h3 mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 4px; padding: 0 2px; }
