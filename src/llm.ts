@@ -52,6 +52,23 @@ export function isRetryLater(message: string): boolean {
 
 export class RetryLaterError extends Error {}
 
+/** A single model call taking longer than this is abandoned and the next model is tried. */
+export const CALL_TIMEOUT_MS = 45_000;
+
+export class TimeoutError extends Error {}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new TimeoutError(`LLM call timed out after ${ms} ms`)), ms);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
 /** Workers AI returns either {response} (classic models) or OpenAI-style {choices} (newer ones). */
 export function extractText(res: unknown): string {
   const r = res as {
@@ -73,7 +90,7 @@ function usage(res: unknown): { input: number | null; output: number | null } {
 type Call = (model: string, messages: ChatMessage[], maxTokens: number, temperature: number) => Promise<unknown>;
 
 /** Wraps a raw call with model fallback, error classification and an optional call counter. */
-function withFallback(models: string[], call: Call, onCall?: () => void): LlmClient {
+function withFallback(models: string[], call: Call, onCall?: () => void, timeoutMs = CALL_TIMEOUT_MS): LlmClient {
   let index = 0; // shared across calls: once a model is gone, skip it for the rest of the run
   return {
     async chat(messages, opts = {}) {
@@ -83,15 +100,20 @@ function withFallback(models: string[], call: Call, onCall?: () => void): LlmCli
         const start = Date.now();
         onCall?.();
         try {
-          const res = await call(model, messages, opts.maxTokens ?? 1200, opts.temperature ?? 0.1);
+          const res = await withTimeout(call(model, messages, opts.maxTokens ?? 1200, opts.temperature ?? 0.1), timeoutMs);
           const u = usage(res);
           return { text: extractText(res), model, inputTokens: u.input, outputTokens: u.output, latencyMs: Date.now() - start };
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
-          if (isModelGone(msg) && index < models.length) {
-            console.warn(`model unavailable, falling back: ${model}: ${msg.slice(0, 160)}`);
+          // Gone (deprecated) or too slow (e.g. a reasoning model thinking for a minute): use the next model.
+          if ((isModelGone(msg) || e instanceof TimeoutError) && index < models.length - 1) {
+            console.warn(`model unusable, falling back: ${model}: ${msg.slice(0, 160)}`);
             index++;
             continue;
+          }
+          if (isModelGone(msg)) {
+            index++;
+            continue; // loops once more and throws "no LLM model available"
           }
           if (isRetryLater(msg)) throw new RetryLaterError(msg);
           throw e;
@@ -106,7 +128,7 @@ export function parseModels(value: string | undefined): string[] {
   return list.length ? list : DEFAULT_MODELS;
 }
 
-export function createLlm(env: LlmEnv, onCall?: () => void): LlmClient {
+export function createLlm(env: LlmEnv, onCall?: () => void, timeoutMs?: number): LlmClient {
   const provider = env.LLM_PROVIDER || "workers-ai";
   const models = parseModels(env.LLM_MODEL);
 
@@ -116,8 +138,21 @@ export function createLlm(env: LlmEnv, onCall?: () => void): LlmClient {
     return withFallback(
       models,
       (model, messages, maxTokens, temperature) =>
-        ai.run(model as Parameters<Ai["run"]>[0], { messages, max_tokens: maxTokens, temperature } as never),
+        ai.run(
+          model as Parameters<Ai["run"]>[0],
+          {
+            messages,
+            max_tokens: maxTokens,
+            max_completion_tokens: maxTokens,
+            temperature,
+            // This is a short extraction task: turn off "thinking" on reasoning models (Gemma 4, Qwen 3).
+            // Models that don't know these options ignore them.
+            chat_template_kwargs: { enable_thinking: false },
+            reasoning_effort: "low",
+          } as never,
+        ),
       onCall,
+      timeoutMs,
     );
   }
 
@@ -139,6 +174,7 @@ export function createLlm(env: LlmEnv, onCall?: () => void): LlmClient {
         return r.json();
       },
       onCall,
+      timeoutMs,
     );
   }
 

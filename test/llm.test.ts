@@ -40,6 +40,23 @@ describe("model fallback", () => {
     expect(calls).toEqual(["@cf/old", "@cf/new", "@cf/new"]);
   });
 
+  it("moves to the next model when one is too slow (e.g. a reasoning model thinking)", async () => {
+    const { ai, calls } = fakeAi({
+      "@cf/slow": () => new Promise((r) => setTimeout(() => r({ response: good }), 500)),
+      "@cf/fast": () => ({ response: good }),
+    });
+    const llm = createLlm({ AI: ai, LLM_MODEL: "@cf/slow,@cf/fast" }, undefined, 50);
+    expect((await llm.chat([])).model).toBe("@cf/fast");
+    expect(calls).toEqual(["@cf/slow", "@cf/fast"]);
+  });
+
+  it("asks reasoning models not to think", async () => {
+    let inputs: Record<string, unknown> = {};
+    const ai = { run: async (_m: string, i: Record<string, unknown>) => ((inputs = i), { response: good }) } as unknown as Ai;
+    await createLlm({ AI: ai, LLM_MODEL: "@cf/x" }).chat([]);
+    expect(inputs.chat_template_kwargs).toEqual({ enable_thinking: false });
+  });
+
   it("fails when every model is gone", async () => {
     const { ai } = fakeAi({});
     await expect(createLlm({ AI: ai, LLM_MODEL: "@cf/a,@cf/b" }).chat([])).rejects.toThrow(/no LLM model available/);

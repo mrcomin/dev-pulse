@@ -33,6 +33,9 @@ export class Budget {
 
 /** Worst case per item: article fetch + invalid answer + repair call + one model fallback. */
 export const CALLS_PER_ITEM_WORST_CASE = 4;
+
+/** A claim older than this is considered abandoned (the run that took it crashed or timed out). */
+export const CLAIM_TTL_MS = 20 * 60_000;
 const USER_AGENT = "DevPulse/0.1 (+https://github.com/; daily tech digest bot)";
 
 export interface StepReport {
@@ -127,73 +130,97 @@ interface PendingRow {
 }
 
 /** Sends pending items through the LLM while the budget allows, and stores the structured result. */
-async function enrichPending(env: Env, limit: number, budget: Budget, report: StepReport) {
+async function enrichPending(env: Env, limit: number, budget: Budget, report: StepReport, deadline?: number) {
   limit = Math.min(limit, Math.floor(budget.remaining / CALLS_PER_ITEM_WORST_CASE));
   if (limit <= 0) return;
-  const { results } = await env.DB.prepare(
+  const now = new Date();
+  const staleClaim = new Date(now.getTime() - CLAIM_TTL_MS).toISOString();
+  const { results: candidates } = await env.DB.prepare(
     `SELECT id, url, source_name, title_raw, snippet_raw, hint_area, hint_techs
        FROM items WHERE status IN ('pending', 'refresh') AND attempts < 3
+        AND (claimed_at IS NULL OR claimed_at < ?)
       ORDER BY status = 'refresh', published_at DESC LIMIT ?`,
-  ).bind(limit).all<PendingRow>();
+  ).bind(staleClaim, limit).all<PendingRow>();
+  if (!candidates.length) return;
+  const llm = createLlm(env, () => budget.spend()); // before claiming: a config error must not leave claims behind
 
+  // Claim atomically: another run that selected the same rows gets changes = 0 and skips them.
+  const claims = await env.DB.batch(
+    candidates.map((r) =>
+      env.DB.prepare(`UPDATE items SET claimed_at = ? WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?)`)
+        .bind(now.toISOString(), r.id, staleClaim),
+    ),
+  );
+  const results = candidates.filter((_, i) => (claims[i]?.meta.changes ?? 0) > 0);
   if (!results.length) return;
-  const llm = createLlm(env, () => budget.spend());
+  const release = (ids: string[]) =>
+    ids.length
+      ? env.DB.prepare(`UPDATE items SET claimed_at = NULL WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).run()
+      : Promise.resolve();
+  const handled = new Set<string>();
 
   // Sequential on purpose: free tiers rate-limit, and a run only handles ~20 items.
-  for (const row of results) {
-    if (budget.remaining < CALLS_PER_ITEM_WORST_CASE) break;
-    // Read the original article when the feed only has a teaser (costs one subrequest).
-    let article = "";
-    if (shouldFetchPage(row.url)) {
-      budget.spend();
-      article = await fetchArticleText(row.url);
-    }
-    const useArticle = article.length > row.snippet_raw.length;
-    const content = useArticle ? article : row.snippet_raw;
-
-    let out;
-    try {
-      out = await enrichItem(llm, {
-        title: row.title_raw,
-        snippet: row.snippet_raw,
-        content,
-        url: row.url,
-        sourceName: row.source_name,
-        hintArea: row.hint_area,
-        hintTechs: JSON.parse(row.hint_techs) as string[],
-      });
-    } catch (e) {
-      if (e instanceof RetryLaterError) {
-        // Temporary limit: leave this and the remaining items pending for the next step.
-        report.deferred++;
-        report.note = e.message.slice(0, 200);
-        break;
+  try {
+    for (const row of results) {
+      if (budget.remaining < CALLS_PER_ITEM_WORST_CASE) break;
+      if (deadline && Date.now() > deadline) break;
+      // Read the original article when the feed only has a teaser (costs one subrequest).
+      let article = "";
+      if (shouldFetchPage(row.url)) {
+        budget.spend();
+        article = await fetchArticleText(row.url);
       }
-      throw e;
+      const useArticle = article.length > row.snippet_raw.length;
+      const content = useArticle ? article : row.snippet_raw;
+
+      let out;
+      try {
+        out = await enrichItem(llm, {
+          title: row.title_raw,
+          snippet: row.snippet_raw,
+          content,
+          url: row.url,
+          sourceName: row.source_name,
+          hintArea: row.hint_area,
+          hintTechs: JSON.parse(row.hint_techs) as string[],
+        });
+      } catch (e) {
+        if (e instanceof RetryLaterError) {
+          // Temporary limit: leave this and the remaining items pending for the next step.
+          report.deferred++;
+          report.note = e.message.slice(0, 200);
+          break;
+        }
+        throw e;
+      }
+      const e = out.enrichment;
+      const status = e.relevant ? "done" : "skipped";
+
+      await env.DB.prepare(
+        `UPDATE items SET status=?, attempts=attempts+1, relevant=?, area=?, techs=?, kind=?, importance=?,
+           title_pt=?, title_en=?, summary_pt=?, summary_en=?, points_pt=?, points_en=?, impact_pt=?, impact_en=?,
+           content_source=?, content_chars=?, enrich_source=?, model=?, prompt_version=?,
+           input_tokens=?, output_tokens=?, latency_ms=?, error=?, enriched_at=?, claimed_at=NULL
+         WHERE id=?`,
+      ).bind(
+        status, e.relevant ? 1 : 0, e.area, JSON.stringify(e.techs), e.kind, e.importance,
+        e.title_pt, e.title_en, e.summary_pt, e.summary_en,
+        JSON.stringify(e.points_pt), JSON.stringify(e.points_en), e.impact_pt || null, e.impact_en || null,
+        useArticle ? "page" : "feed", content.length,
+        out.source, out.model, PROMPT_VERSION,
+        out.inputTokens, out.outputTokens, out.latencyMs, out.error ?? null, new Date().toISOString(), row.id,
+      ).run();
+
+      handled.add(row.id);
+      report.inputTokens += out.inputTokens;
+      report.outputTokens += out.outputTokens;
+      if (status === "skipped") report.itemsSkipped++;
+      else if (out.source === "fallback") report.itemsFallback++;
+      else report.itemsEnriched++;
     }
-    const e = out.enrichment;
-    const status = e.relevant ? "done" : "skipped";
-
-    await env.DB.prepare(
-      `UPDATE items SET status=?, attempts=attempts+1, relevant=?, area=?, techs=?, kind=?, importance=?,
-         title_pt=?, title_en=?, summary_pt=?, summary_en=?, points_pt=?, points_en=?, impact_pt=?, impact_en=?,
-         content_source=?, content_chars=?, enrich_source=?, model=?, prompt_version=?,
-         input_tokens=?, output_tokens=?, latency_ms=?, error=?, enriched_at=?
-       WHERE id=?`,
-    ).bind(
-      status, e.relevant ? 1 : 0, e.area, JSON.stringify(e.techs), e.kind, e.importance,
-      e.title_pt, e.title_en, e.summary_pt, e.summary_en,
-      JSON.stringify(e.points_pt), JSON.stringify(e.points_en), e.impact_pt || null, e.impact_en || null,
-      useArticle ? "page" : "feed", content.length,
-      out.source, out.model, PROMPT_VERSION,
-      out.inputTokens, out.outputTokens, out.latencyMs, out.error ?? null, new Date().toISOString(), row.id,
-    ).run();
-
-    report.inputTokens += out.inputTokens;
-    report.outputTokens += out.outputTokens;
-    if (status === "skipped") report.itemsSkipped++;
-    else if (out.source === "fallback") report.itemsFallback++;
-    else report.itemsEnriched++;
+  } finally {
+    // Items we claimed but did not get to (budget, deadline, temporary limit) go back to the queue now.
+    await release(results.map((r) => r.id).filter((id) => !handled.has(id)));
   }
 }
 
@@ -201,7 +228,12 @@ async function enrichPending(env: Env, limit: number, budget: Budget, report: St
  * One cron step. `slice` = which group of feeds to ingest (or null to only enrich).
  * Every step is logged in the `runs` table.
  */
-export async function runStep(env: Env, slice: number | null, label: string): Promise<StepReport> {
+export async function runStep(
+  env: Env,
+  slice: number | null,
+  label: string,
+  opts: { limit?: number; maxMs?: number } = {},
+): Promise<StepReport> {
   const now = new Date();
   const report: StepReport = {
     step: label, feedsOk: 0, feedsFailed: 0, itemsNew: 0, itemsEnriched: 0,
@@ -225,7 +257,8 @@ export async function runStep(env: Env, slice: number | null, label: string): Pr
         } else report.feedsFailed++;
       }
     }
-    await enrichPending(env, num(env.ENRICH_BATCH_SIZE, 20), budget, report);
+    const deadline = opts.maxMs ? now.getTime() + opts.maxMs : undefined;
+    await enrichPending(env, opts.limit ?? num(env.ENRICH_BATCH_SIZE, 20), budget, report, deadline);
   } catch (e) {
     error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
   }
