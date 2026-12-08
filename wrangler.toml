@@ -44,7 +44,7 @@ LLM_BASE_URL = ""
 # Max items sent to the LLM per cron step
 ENRICH_BATCH_SIZE = "20"
 # Cosine similarity above which two items are the same story (tuned by evals/dedup-report.md)
-DEDUP_THRESHOLD = "0.86"
+DEDUP_THRESHOLD = "0.71"
 # Subrequest budget per invocation (free plan hard cap is 50; keep a margin)
 MAX_SUBREQUESTS = "45"
 # Ignore feed entries older than this on first sight (avoids backfilling years of releases)

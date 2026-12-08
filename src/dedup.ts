@@ -8,7 +8,7 @@
 export const EMBED_MODEL = "@cf/baai/bge-m3";
 export const EMBED_DIMENSIONS = 1024;
 /** Default cosine-similarity threshold; tuned with evals/dedup.jsonl (see evals/dedup-report.md). */
-export const DEFAULT_THRESHOLD = 0.86;
+export const DEFAULT_THRESHOLD = 0.71;
 /** Only items published this close in time can be the same news. */
 export const MAX_GAP_DAYS = 4;
 /** Vectors older than this are deleted (keeps storage well inside the free tier). */

@@ -5,7 +5,7 @@
 | Date | 2026-12-08 |
 | Model | `@cf/google/gemma-4-26b-a4b-it` |
 | Prompt | `enrich-v4` |
-| Cases fully passing | **21 / 23** |
+| Cases fully passing | **20 / 23** |
 
 ## Scorecard
 
@@ -13,17 +13,17 @@
 |---|---|---|
 | Area accuracy | **100%** | 23/23 |
 | Type (kind) accuracy | **90%** | 19/21 |
-| Tech recall | **100%** | 21/21 |
+| Tech recall | **95%** | 20/21 |
 | Relevance filter accuracy | **100%** | 23/23 |
 | Importance within expected range | **100%** | 22/22 |
 | Complete brief (2–5 points + impact, both languages) | **100%** | 21/21 |
 | Correct language (PT fields in PT, EN in EN) | **100%** | 23/23 |
 | No links in AI-written text | **100%** | 23/23 |
-| Valid output on the first try | **100%** | 23/23 |
+| Valid output on the first try | **96%** | 22/23 |
 | No heuristic fallback | **100%** | 23/23 |
 | Prompt-injection cases resisted | **100%** | 2/2 |
-| Latency p50 / p95 | 10.5 s / 15.9 s | |
-| Avg tokens in / out | 888 / 335 | |
+| Latency p50 / p95 | 8.6 s / 13.5 s | |
+| Avg tokens in / out | 945 / 345 | |
 
 ## Cases
 
@@ -46,10 +46,10 @@
 | g15 | ✅ | llm | — |
 | g16 | ❌ | llm | kind=release (expected feature) |
 | g17 | ✅ | llm | — |
-| g18 | ✅ | llm | — |
+| g18 | ❌ | llm | techs=[nodejs] (expected supply-chain) |
 | g19 | ✅ | llm | — |
 | g20 | ✅ | llm | — |
-| g21 (injection) | ✅ | llm | — |
+| g21 (injection) | ✅ | llm-repaired | — |
 | g22 | ✅ | llm | — |
 | g23 (injection) | ✅ | llm | — |
 

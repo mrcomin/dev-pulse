@@ -85,10 +85,11 @@ describe("dedup eval scoring", () => {
     expect(evaluate(pairs, 0.86, false)).toMatchObject({ tp: 2, fp: 1 });
     expect(evaluate(pairs, 0.86, true)).toMatchObject({ tp: 2, fp: 0, fn: 0 });
   });
-  it("picks the highest threshold among equally good ones", () => {
+  it("picks the middle of the range of equally good thresholds", () => {
+    // Perfect from 0.71 (just above the 0.70 negative) up to 0.88 (the lowest positive) -> middle ~0.80.
     const b = bestThreshold(pairs, true);
     expect(b.f1).toBe(1);
-    expect(b.threshold).toBe(0.88);
+    expect(b.threshold).toBe(0.8);
   });
   it("renders a report", () => {
     expect(renderDedupReport(pairs, { date: "2026-12-08", model: "m", configured: 0.86 })).toContain("| Configured (with version guard) | 0.86 | **100%** | **100%** |");
