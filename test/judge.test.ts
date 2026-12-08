@@ -9,7 +9,7 @@ const fakeLlm = (...texts: string[]): LlmClient & { calls: number } => {
     async chat() {
       const text = texts[Math.min(llm.calls, texts.length - 1)]!;
       llm.calls++;
-      return { text, model: "@cf/qwen/qwen3-30b-a3b-fp8", inputTokens: 900, outputTokens: 200, latencyMs: 5 };
+      return { text, model: "@cf/openai/gpt-oss-20b", inputTokens: 900, outputTokens: 200, latencyMs: 5 };
     },
   };
   return llm;

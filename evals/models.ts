@@ -6,7 +6,7 @@
  *   DEVPULSE_URL=... ADMIN_TOKEN=... EVAL_MODELS="@cf/a,@cf/b" npm run eval:models   (CLI: evals/run-models.ts)
  *     -> evals/models-report.md + evals/models-results.json
  *
- * Each model costs ~35 LLM calls. Keep it to ~4 models per day so the daily pipeline
+ * Each model costs ~35 LLM calls. Keep it to ~3 models per day so the daily pipeline
  * (~2.6k neurons) still fits in the free quota.
  */
 
@@ -17,7 +17,6 @@ export { neurons, PRICING };
 export const DEFAULT_MODELS = [
   "@cf/google/gemma-4-26b-a4b-it",
   "@cf/mistralai/mistral-small-3.1-24b-instruct",
-  "@cf/qwen/qwen3-30b-a3b-fp8",
   "@cf/openai/gpt-oss-20b",
 ];
 
