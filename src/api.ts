@@ -282,8 +282,8 @@ async function handleAsk(req: Request, env: Env, ctx: ExecutionContext): Promise
 
   // 3) Retrieve + generate.
   const result = await answerQuestion(env, createLlm(env), input);
-  const publicResult = { answer: result.answer, insufficient: result.insufficient, sources: result.sources, understood: result.understood };
-  ctx.waitUntil(
+  const publicResult = { answer: result.answer, insufficient: result.insufficient, sources: result.sources, related: result.related, understood: result.understood };
+  if (!result.insufficient) ctx.waitUntil(
     env.DB.prepare(`INSERT OR REPLACE INTO ask_cache (key, answer, created_at) VALUES (?, ?, ?)`)
       .bind(key, JSON.stringify(publicResult), new Date().toISOString()).run(),
   );
