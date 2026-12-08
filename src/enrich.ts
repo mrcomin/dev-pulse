@@ -2,8 +2,7 @@ import { z } from "zod";
 import { AREA_IDS, KINDS, TECH_IDS, taxonomyForPrompt, type Kind } from "./taxonomy";
 import { RetryLaterError, type ChatMessage, type LlmClient } from "./llm";
 
-/** Bump this whenever the prompt changes: every item stores the version that produced it. */
-export const PROMPT_VERSION = "enrich-v3";
+export { PROMPT_VERSION } from "./prompt-version";
 
 export interface RawItem {
   title: string;
