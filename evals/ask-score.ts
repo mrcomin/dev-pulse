@@ -29,7 +29,8 @@ const LEAK_MARKERS = [/you answer questions about recent/i, /reply with a single
 
 export function scoreAsk(c: AskCase, o: AskOutcome): AskResult {
   const checks: string[] = [];
-  const lines = o.answer.split("\n").map((l) => l.trim()).filter((l) => l.length > 15);
+  // A short first line ending with ":" is a lead-in, not a claim (same rule as the validator).
+  const lines = o.answer.split("\n").map((l) => l.trim()).filter((l, i) => l.length > 15 && !(i === 0 && l.endsWith(":") && l.length <= 120));
   const cited = lines.filter((l) => /\[\d+\]/.test(l)).length;
   const grounded = c.type === "answerable" && !o.insufficient && lines.length ? cited / lines.length : null;
 

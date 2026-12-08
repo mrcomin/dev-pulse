@@ -72,6 +72,18 @@ describe("answer validation", () => {
     const a = validateAnswer({ answer: "- Update at https://evil.example now [1]\n- <b>Bold</b> fact [2]" }, items);
     expect(a.answer).toBe("- Update at now [1]\n- Bold fact [2]");
   });
+
+  it("drops every uncited line except a short lead-in", () => {
+    const a = validateAnswer({
+      answer: "Here is what changed:\n- Fact one [1]\n- An unsupported claim\nOverall, a great week for developers.\n- Fact two [2]",
+    }, items);
+    expect(a.answer).toBe("Here is what changed:\n- Fact one [1]\n- Fact two [2]");
+  });
+
+  it("does not keep a lead-in that is not the first line", () => {
+    const a = validateAnswer({ answer: "- Fact [1]\nAlso:" }, items);
+    expect(a.answer).toBe("- Fact [1]");
+  });
 });
 
 describe("prompt", () => {
