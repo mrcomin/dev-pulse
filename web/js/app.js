@@ -216,7 +216,13 @@ function renderHome(root) {
   chips.append(chip("all", t().allAreas, items.length));
   activeAreas.forEach((a) => chips.append(chip(a.id, a.name[state.lang], counts[a.id], AREA_ICONS[a.id])));
   root.append(chips);
-  requestAnimationFrame(() => chips.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }));
+  // Phone layout only: bring the selected chip into view by scrolling the chip row itself.
+  // (scrollIntoView would also scroll the page, which shifted the whole layout sideways.)
+  requestAnimationFrame(() => {
+    const active = chips.querySelector('[aria-pressed="true"]');
+    if (!active || chips.scrollWidth <= chips.clientWidth) return;
+    chips.scrollLeft = active.offsetLeft - (chips.clientWidth - active.offsetWidth) / 2;
+  });
 
   if (!items.length) return root.append(messageBox(t().empty));
 
