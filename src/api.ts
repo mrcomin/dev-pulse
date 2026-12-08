@@ -226,9 +226,28 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
         `SELECT substr(error, 1, 200) AS error, model, COUNT(*) AS n FROM items
           WHERE error IS NOT NULL GROUP BY 1, 2 ORDER BY n DESC LIMIT 5`,
       ).all();
+      // Public-safe aggregates (no messages): used by the ops workflow, whose logs are public.
+      const kinds = await env.DB.prepare(
+        `SELECT CASE
+                  WHEN error LIKE '%deprecated%' OR error LIKE '%5028%' OR error LIKE '%5007%' OR error LIKE '%no LLM model%' THEN 'model_unavailable'
+                  WHEN error LIKE '%timed out%' THEN 'timeout'
+                  WHEN error LIKE '%subrequest%' OR error LIKE '%429%' OR error LIKE '%rate limit%' OR error LIKE '%neurons%' THEN 'limit'
+                  WHEN error LIKE '%JSON%' OR error LIKE '%invalid%' OR error LIKE '%expected%' OR error LIKE '%Too small%' OR error LIKE '%Too big%' THEN 'invalid_output'
+                  ELSE 'other' END AS kind,
+                COUNT(*) AS n
+           FROM items WHERE error IS NOT NULL GROUP BY 1 ORDER BY n DESC`,
+      ).all();
+      const perf = await env.DB.prepare(
+        `SELECT COUNT(*) AS n, CAST(AVG(latency_ms) AS INTEGER) AS avg_latency_ms, MAX(latency_ms) AS max_latency_ms,
+                CAST(AVG(input_tokens) AS INTEGER) AS avg_input_tokens, CAST(AVG(output_tokens) AS INTEGER) AS avg_output_tokens,
+                GROUP_CONCAT(DISTINCT model) AS models
+           FROM items WHERE enrich_source IN ('llm', 'llm-repaired') AND enriched_at >= ?`,
+      ).bind(new Date(Date.now() - 86_400_000).toISOString()).first();
       return json({
         sources: SOURCES.length,
         llm: { provider: env.LLM_PROVIDER ?? "workers-ai", model: env.LLM_MODEL ?? null },
+        enrichErrorKinds: kinds.results,
+        llmLast24h: perf,
         runs: runs.results,
         feeds: feeds.results,
         items: counts.results,
@@ -254,10 +273,13 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
     }
 
     // Manual run of one cron step: POST /api/admin/run?slice=0|1|2  (omit slice = enrich only)
+    // Manual runs stop starting new items after ~90 s so the HTTP request finishes well within client timeouts.
+    // ?limit=1..20 caps how many items one request enriches (default 5).
     if (req.method === "POST" && path === "/api/admin/run") {
       const s = url.searchParams.get("slice");
       const slice = s === null ? null : [0, 1, 2].includes(Number(s)) ? Number(s) : 0;
-      return json(await runStep(env, slice, `manual:${slice ?? "enrich"}`));
+      const limit = Math.min(20, Math.max(1, Number(url.searchParams.get("limit")) || 5));
+      return json(await runStep(env, slice, `manual:${slice ?? "enrich"}`, { limit, maxMs: 90_000 }));
     }
 
     // Used by the eval harness: enrich one item without storing it.
