@@ -1,0 +1,78 @@
+name: ops
+
+# Admin actions with one click (Actions > ops > Run workflow) — works from a phone browser.
+# The logs of a public repo are public, so this prints counts only, never error details.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        default: enrich
+        options:
+          - enrich             # summarize pending items with the LLM
+          - requeue-and-enrich # send heuristic-fallback items back to the LLM, then enrich
+          - full-run           # fetch all feeds now (like the 07:00 run), then enrich
+          - health             # only show the status summary
+      rounds:
+        description: Enrich rounds (each handles up to ~15 items)
+        type: choice
+        default: "5"
+        options: ["1", "3", "5", "8"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops
+  cancel-in-progress: false
+
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SITE: https://dev-pulse.mrclab.workers.dev
+      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+      ACTION: ${{ inputs.action }}
+      ROUNDS: ${{ inputs.rounds }}
+    steps:
+      - name: Run
+        shell: bash
+        run: |
+          set -euo pipefail
+          api() { curl -sS --fail-with-body --max-time 300 -H "Authorization: Bearer $ADMIN_TOKEN" "$@"; }
+          summary() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+
+          summary "## DevPulse ops: \`$ACTION\`"
+          summary ""
+
+          if [ "$ACTION" = "requeue-and-enrich" ]; then
+            n=$(api -X POST "$SITE/api/admin/requeue" | jq -r .requeued)
+            summary "- Requeued for the LLM: **$n** items"
+          fi
+
+          if [ "$ACTION" = "full-run" ]; then
+            for slice in 0 1 2; do
+              r=$(api -X POST "$SITE/api/admin/run?slice=$slice")
+              summary "- Feeds slice $slice: $(echo "$r" | jq -r '"\(.feedsOk) ok, \(.feedsFailed) failed, \(.itemsNew) new, \(.itemsEnriched) with AI"')"
+            done
+          fi
+
+          if [ "$ACTION" != "health" ]; then
+            for i in $(seq 1 "$ROUNDS"); do
+              r=$(api -X POST "$SITE/api/admin/run")
+              line=$(echo "$r" | jq -r '"with AI: \(.itemsEnriched) · without AI: \(.itemsFallback) · ignored: \(.itemsSkipped) · deferred: \(.deferred // 0)"')
+              summary "- Round $i: $line"
+              done_now=$(echo "$r" | jq '.itemsEnriched + .itemsFallback + .itemsSkipped')
+              if [ "$done_now" -eq 0 ]; then summary "- Queue is empty, stopping."; break; fi
+            done
+          fi
+
+          h=$(api "$SITE/api/admin/health")
+          summary ""
+          summary "### Status"
+          summary "- Model: \`$(echo "$h" | jq -r '.llm.model // "default"')\`"
+          summary "- Feeds OK: $(echo "$h" | jq '[.feeds[] | select(.last_status == "ok")] | length') / $(echo "$h" | jq .sources)"
+          summary "- Items: $(echo "$h" | jq -r '[.items[] | "\(.status)/\(.enrich_source // "pending"): \(.n)"] | join(" · ")')"
+          summary "- Distinct LLM error types: $(echo "$h" | jq '.enrichErrors | length') (details: GET /api/admin/health)"
