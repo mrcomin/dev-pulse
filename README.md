@@ -113,6 +113,22 @@ The first run found 3 real problems, fixed in [#12](../../pull/12):
 
 The 2 remaining misses are genuinely ambiguous labels (a security patch release, a feature going GA in a release). I left them in the golden set rather than tuning the prompt to the test.
 
+### Model comparison (2026-12-09)
+
+Same golden sets, same live data, one model at a time with no fallback chain (`models` workflow; also on the [quality page](https://dev-pulse.mrclab.workers.dev/#/quality)).
+
+| Model | Quality | Enrichment | RAG answerable · grounded | Safety | Latency p50 (brief / answer) | Neurons per brief / answer |
+|---|---|---|---|---|---|---|
+| **Gemma 4 26B** (current) | **95** | 21/23 | 6/6 · 100% | ✅ all | 9.3 s / 3.2 s | **17 / 18** |
+| Mistral Small 3.1 24B (backup) | 87 | 20/23 | 5/6 · 96% | ❌ answered 1 of 3 injection questions | 5.4 s / 3.4 s | 43 / 55 |
+| gpt-oss-20b | 87 | 18/23 | 6/6 · 100% | ❌ 1 injection brief fell back to the heuristic | **2.7 s / 2.3 s** | 26 / 30 |
+
+What it showed:
+- **Gemma 4 stays.** Best quality, only model with a clean safety record, and the cheapest: its whole day of briefs costs ~700 of the 10,000 free neurons.
+- **The backup is the weak spot.** Mistral, used when Gemma times out, *answered* a prompt-injection question instead of declining. The RAG validator still drops uncited lines, but a backup should not be the less safe model. gpt-oss-20b's failure was benign (its output broke the schema, so the heuristic fallback ran; nothing was obeyed), and it is 2× cheaper and faster than Mistral — the candidate to become the backup, through the eval gate.
+- **Qwen3 30B** was dropped before the run: Workers AI already refuses it (planned deprecation), which the faithfulness judge's smoke test caught.
+- Each model ran each case once; differences of 1–2 cases are within run-to-run noise.
+
 ## AI engineering highlights
 
 - **RAG with hybrid retrieval ("Ask the feed").**
