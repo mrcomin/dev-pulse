@@ -31,6 +31,12 @@ const S = {
     budget: "Uso diário de IA",
     budgetOf: (n, free) => `${n.toLocaleString("pt-BR")} de ${free.toLocaleString("pt-BR")} neurons grátis por dia`,
     budgetNote: "O agente inteiro roda no plano gratuito da Cloudflare.",
+    budgetReal: "Uso de IA nas últimas 24 h",
+    budgetRealNote: (at, per) => `Medido pela Cloudflare em ${at}${per ? ` · ${per} neurons por chamada do modelo principal` : ""}. A cota grátis funciona como uma janela móvel de 24 h.`,
+    budgetEstimateNote: "Estimativa a partir dos tokens; a medição real aparece após a próxima coleta.",
+    usageChart: "Uso de IA por dia (neurons, medido pela Cloudflare)",
+    usageLimit: "limite grátis",
+    usageDay: (d, n, c) => [d, `${n.toLocaleString("pt-BR")} neurons`, `${c.toLocaleString("pt-BR")} chamadas`],
     daily: "Notícias resumidas por dia",
     seriesAi: "Resumo pela IA",
     seriesFallback: "Resumo automático (sem IA)",
@@ -82,6 +88,12 @@ const S = {
     budget: "Daily AI usage",
     budgetOf: (n, free) => `${n.toLocaleString("en")} of ${free.toLocaleString("en")} free neurons a day`,
     budgetNote: "The whole agent runs on Cloudflare's free plan.",
+    budgetReal: "AI usage, last 24 h",
+    budgetRealNote: (at, per) => `Measured by Cloudflare at ${at}${per ? ` · ${per} neurons per call of the main model` : ""}. The free allocation works as a rolling 24-hour window.`,
+    budgetEstimateNote: "Estimate from token counts; the real measurement shows up after the next collection.",
+    usageChart: "AI usage per day (neurons, measured by Cloudflare)",
+    usageLimit: "free limit",
+    usageDay: (d, n, c) => [d, `${n.toLocaleString("en")} neurons`, `${c.toLocaleString("en")} calls`],
     daily: "Stories summarized per day",
     seriesAi: "AI brief",
     seriesFallback: "Automatic brief (no AI)",
@@ -215,16 +227,19 @@ function agent(d, T, lang) {
     stat(T.questions, String(l.questions)),
     stat(T.merged, String(d.dedup.merged)),
   ));
-  if (l.neurons != null) {
-    const share = Math.min(1, l.neurons / l.freeNeurons);
-    const meter = h("div", { className: "q-meter", role: "meter", "aria-valuemin": "0", "aria-valuemax": String(l.freeNeurons), "aria-valuenow": String(l.neurons), "aria-label": T.budget });
+  // Real usage measured by Cloudflare when available; the token-based estimate otherwise.
+  const real = d.usage?.last24h;
+  const used = real ? real.neurons : l.neurons;
+  if (used != null) {
+    const share = Math.min(1, used / l.freeNeurons);
+    const meter = h("div", { className: `q-meter${share > 0.8 ? " is-high" : ""}`, role: "meter", "aria-valuemin": "0", "aria-valuemax": String(l.freeNeurons), "aria-valuenow": String(used), "aria-label": real ? T.budgetReal : T.budget });
     const fill = h("span");
     fill.style.setProperty("width", `${Math.max(2, share * 100)}%`);
     meter.append(fill);
     wrap.append(h("div", { className: "q-budget" },
-      h("div", { className: "q-budget-head" }, h("span", { textContent: T.budget }), h("strong", { textContent: T.budgetOf(l.neurons, l.freeNeurons) })),
+      h("div", { className: "q-budget-head" }, h("span", { textContent: real ? T.budgetReal : T.budget }), h("strong", { textContent: T.budgetOf(used, l.freeNeurons) })),
       meter,
-      h("p", { className: "q-muted q-small", textContent: T.budgetNote }),
+      h("p", { className: "q-muted q-small", textContent: real ? T.budgetRealNote(fmtDate(real.measuredAt, lang), d.usage.neuronsPerCall) : `${T.budgetNote} ${T.budgetEstimateNote}` }),
     ));
   }
   return wrap;
@@ -299,6 +314,47 @@ function dailyChart(d, T, lang) {
   box.prepend(svg);
   wrap.append(legend([["q-key-ai", T.seriesAi], ["q-key-fb", T.seriesFallback]]), box, dataTable(T, [T.day, T.seriesAi, T.seriesFallback], days.map((x) => [x.day, x.ai, x.fallback])));
   return wrap;
+}
+
+/** Daily neurons measured by Cloudflare, with the free limit as a reference line. One series: no legend. */
+function usageChart(d, T, lang) {
+  const days = d.usage?.days ?? [];
+  if (d.usage?.source !== "cloudflare" || !days.length) return null;
+  const free = d.last24h.freeNeurons;
+  const W = chartWidth, H = 180, P = { t: 14, r: 8, b: 26, l: 44 };
+  const top = Math.max(free * 1.25, ...days.map((x) => x.neurons));
+  const y = (v) => P.t + (H - P.t - P.b) * (1 - v / top);
+  const bw = (W - P.l - P.r) / days.length;
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "q-chart", role: "img", "aria-label": T.usageChart });
+  for (const v of [0, 5000, 10000]) {
+    if (v > top) continue;
+    if (v !== free) svg.append(s("line", { x1: P.l, x2: W - P.r, y1: y(v), y2: y(v), class: v === 0 ? "q-axis" : "q-grid" }));
+    svg.append(s("text", { x: P.l - 6, y: y(v) + 4, "text-anchor": "end", class: "q-tick" }, `${v / 1000}k`));
+  }
+  const box = h("div", { className: "q-chart-box" });
+  const tip = tooltip(box);
+  days.forEach((x, i) => {
+    const x0 = P.l + i * bw + bw * 0.18;
+    const w = bw * 0.64;
+    const g = s("g");
+    g.append(s("rect", { x: x0, y: y(x.neurons), width: w, height: Math.max(1, y(0) - y(x.neurons)), rx: 4, class: "q-bar-ai" }));
+    const every = W < 480 ? 4 : 2;
+    if ((days.length - 1 - i) % every === 0) svg.append(s("text", { x: x0 + w / 2, y: H - 8, "text-anchor": "middle", class: "q-tick" }, fmtDate(`${x.day}T12:00:00Z`, lang, false)));
+    const hit = s("rect", { x: P.l + i * bw, y: P.t, width: bw, height: H - P.t - P.b, class: "q-hit" });
+    const lines = T.usageDay(fmtDate(`${x.day}T12:00:00Z`, lang, false), x.neurons, x.calls);
+    hit.addEventListener("pointerenter", (e) => { g.classList.add("is-hover"); tip.show(e, lines); });
+    hit.addEventListener("pointerleave", () => { g.classList.remove("is-hover"); tip.hide(); });
+    svg.append(g, hit);
+  });
+  // Free limit, labeled directly on the line.
+  svg.append(s("line", { x1: P.l, x2: W - P.r, y1: y(free), y2: y(free), class: "q-limit" }));
+  svg.append(s("text", { x: P.l + 6, y: y(free) - 6, "text-anchor": "start", class: "q-tick q-limit-label" }, T.usageLimit));
+  box.prepend(svg);
+  return h("section", { className: "q-section" },
+    h("h2", { textContent: T.usageChart }),
+    box,
+    dataTable(T, [T.day, "neurons", "calls"], days.map((x) => [x.day, x.neurons, x.calls])),
+  );
 }
 
 function trendChart(d, T, lang) {
@@ -410,6 +466,7 @@ export function renderQuality(root, { lang, onReady }) {
       scorecard(d, T, lang),
       agent(d, T, lang),
       dailyChart(d, T, lang),
+      usageChart(d, T, lang),
       trendChart(d, T, lang),
       models(d, T),
       how(T),

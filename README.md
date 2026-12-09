@@ -129,6 +129,15 @@ What it showed:
 - **Qwen3 30B** was dropped before the run: Workers AI already refuses it (planned deprecation), which the faithfulness judge's smoke test caught.
 - Each model ran each case once; differences of 1–2 cases are within run-to-run noise.
 
+### Incident: the free AI quota is a rolling 24-hour window (2026-12-09)
+
+The 07:00 run fetched 37 stories but could not summarize any: Workers AI answered `4006` (daily free allocation used up). Real usage from Cloudflare's GraphQL Analytics (`aiInferenceAdaptiveGroups`) showed why: that UTC day had used only 3.3k neurons (the model comparison), but the 24 hours before the run had ~12k (8.8k of eval gates, evals and tests the previous day, plus the comparison). The allocation behaves like a rolling window, not a midnight reset. The token-based cost estimates were right (3.2k estimated vs 3.3k measured); the schedule was wrong.
+
+What changed:
+- `scripts/ai-usage.mjs` reads the **real** neurons per day and model, and for the last 24 h, from Cloudflare.
+- The eval, eval-gate and models workflows **check the quota first** and stop with a clear message when the run would not fit, instead of starving the daily pipeline.
+- The daily alert also flags stories still waiting for a summary after the 07:00 run (a deferred step is not a failure, so quota problems were invisible to it), and records the real usage, which the quality page now shows instead of the estimate.
+
 ## AI engineering highlights
 
 - **RAG with hybrid retrieval ("Ask the feed").**
