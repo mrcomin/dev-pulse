@@ -841,6 +841,9 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
 .q-budget-head span { color: var(--muted); }
 .q-meter { height: 10px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
 .q-meter span { display: block; height: 100%; border-radius: 99px; background: var(--grad); }
+.q-meter.is-high span { background: var(--s-fb); }
+.q-limit { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.55; }
+.q-limit-label { fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
 .q-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: -4px 0 8px; padding: 0; font-size: 0.82rem; color: var(--muted); }
 .q-legend li { display: flex; align-items: center; gap: 6px; }
 .q-key { width: 12px; height: 12px; border-radius: 4px; }

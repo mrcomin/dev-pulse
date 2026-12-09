@@ -78,6 +78,14 @@ test.describe("quality page", () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test("shows real AI usage measured by Cloudflare, with the free limit", async ({ page }) => {
+    await page.goto("/#/quality");
+    await expect(page.locator(".q-budget-head strong")).toContainText(/3[.,]300/);
+    await expect(page.locator(".q-budget .q-small")).toContainText("Cloudflare");
+    await expect(page.locator("line.q-limit")).toHaveCount(1);
+    await expectNoHorizontalScroll(page);
+  });
+
   test("the note under the scorecard does not overlap the cards", async ({ page }) => {
     await page.goto("/#/quality");
     const tiles = page.locator(".q-tiles");
