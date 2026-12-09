@@ -51,12 +51,15 @@ export const SOURCES: Source[] = [
   { id: "redis-releases", name: "Redis releases", url: gh("redis/redis"), area: "database", techs: ["redis"] },
   { id: "sqlserver-blog", name: "SQL Server Blog", url: "https://www.microsoft.com/en-us/sql-server/blog/feed/", area: "database", techs: ["sqlserver"] },
   { id: "mongodb-blog", name: "MongoDB Blog", url: "https://www.mongodb.com/blog/rss", area: "database", techs: ["mongodb"] },
+  { id: "mysql-releases", name: "MySQL releases", url: "https://github.com/mysql/mysql-server/tags.atom", area: "database", techs: ["mysql"] },
+  { id: "sqlite-releases", name: "SQLite releases", url: "https://github.com/sqlite/sqlite/tags.atom", area: "database", techs: ["sqlite"] },
 
   // Data / Analytics
   { id: "pandas-releases", name: "pandas releases", url: gh("pandas-dev/pandas"), area: "data", techs: ["pandas"] },
   { id: "dbt-releases", name: "dbt-core releases", url: gh("dbt-labs/dbt-core"), area: "data", techs: ["dbt"] },
   { id: "duckdb-releases", name: "DuckDB releases", url: gh("duckdb/duckdb"), area: "data", techs: ["duckdb"] },
   { id: "spark-releases", name: "Spark releases", url: gh("apache/spark"), area: "data", techs: ["spark"] },
+  { id: "powerbi-blog", name: "Power BI Blog", url: "https://powerbi.microsoft.com/en-us/blog/feed/", area: "data", techs: ["powerbi"] },
 
   // QA
   { id: "playwright-releases", name: "Playwright releases", url: gh("microsoft/playwright"), area: "qa", techs: ["playwright"] },
@@ -64,6 +67,7 @@ export const SOURCES: Source[] = [
   { id: "selenium-releases", name: "Selenium releases", url: gh("SeleniumHQ/selenium"), area: "qa", techs: ["selenium"] },
   { id: "vitest-releases", name: "Vitest releases", url: gh("vitest-dev/vitest"), area: "qa", techs: ["jest-vitest"] },
   { id: "k6-releases", name: "k6 releases", url: gh("grafana/k6"), area: "qa", techs: ["k6"] },
+  { id: "jest-releases", name: "Jest releases", url: gh("jestjs/jest"), area: "qa", techs: ["jest-vitest"] },
 
   // AI
   { id: "hf-blog", name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", area: "ai", techs: ["huggingface", "llms"] },
@@ -72,6 +76,9 @@ export const SOURCES: Source[] = [
   { id: "langchain-releases", name: "LangChain releases", url: gh("langchain-ai/langchain"), area: "ai", techs: ["langchain", "agents"] },
   { id: "ollama-releases", name: "Ollama releases", url: gh("ollama/ollama"), area: "ai", techs: ["ollama"] },
   { id: "pytorch-releases", name: "PyTorch releases", url: gh("pytorch/pytorch"), area: "ai", techs: ["pytorch"] },
+  { id: "llamaindex-releases", name: "LlamaIndex releases", url: gh("run-llama/llama_index"), area: "ai", techs: ["rag"] },
+  { id: "openai-agents-releases", name: "OpenAI Agents SDK releases", url: gh("openai/openai-agents-python"), area: "ai", techs: ["agents"] },
+  { id: "mcp-blog", name: "Model Context Protocol Blog", url: "https://blog.modelcontextprotocol.io/index.xml", area: "ai", techs: ["agents"] },
 
   // DevOps / Cloud
   { id: "kubernetes-blog", name: "Kubernetes Blog", url: "https://kubernetes.io/feed.xml", area: "devops", techs: ["kubernetes"] },
@@ -79,10 +86,13 @@ export const SOURCES: Source[] = [
   { id: "terraform-releases", name: "Terraform releases", url: gh("hashicorp/terraform"), area: "devops", techs: ["terraform"] },
   { id: "aws-news", name: "AWS News Blog", url: "https://aws.amazon.com/blogs/aws/feed/", area: "devops", techs: ["aws"] },
   { id: "github-changelog", name: "GitHub Changelog", url: "https://github.blog/changelog/feed/", area: "devops", techs: ["github-actions"] },
+  { id: "azure-updates", name: "Azure Updates", url: "https://www.microsoft.com/releasecommunications/api/v2/azure/rss", area: "devops", techs: ["azure"] },
+  { id: "gcp-release-notes", name: "Google Cloud release notes", url: "https://cloud.google.com/feeds/gcp-release-notes.xml", area: "devops", techs: ["gcp"] },
 
   // Security
   { id: "github-security", name: "GitHub Security Blog", url: "https://github.blog/security/feed/", area: "security", techs: ["appsec", "supply-chain"] },
   { id: "google-security", name: "Google Online Security Blog", url: "https://security.googleblog.com/feeds/posts/default", area: "security", techs: ["appsec", "cve"] },
+  { id: "openssf-blog", name: "OpenSSF Blog", url: "https://openssf.org/feed/", area: "security", techs: ["supply-chain"] },
 ];
 
 /**
