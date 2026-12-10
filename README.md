@@ -2,7 +2,7 @@
 
 **A daily AI agent that reads official tech sources and turns them into a personalized, bilingual (PT-BR / EN) feed. It covers backend, frontend, mobile, databases, data, QA, AI, DevOps and security.**
 
-Every morning at 07:00 (São Paulo) the agent checks ~47 official feeds: language blogs, release notes and changelogs. An LLM classifies each new item by area, technology, type and importance, and writes a short summary in Portuguese and in English.
+Twice a day, at 07:00 and 19:00 (São Paulo), the agent checks 56 official feeds: language blogs, release notes and changelogs. An LLM classifies each new item by area, technology, type and importance, and writes a short summary in Portuguese and in English.
 
 The web page has two views:
 
@@ -38,7 +38,7 @@ Everything runs on the **Cloudflare free tier**: Workers, Cron Triggers, D1, Wor
 
 ```mermaid
 flowchart LR
-  subgraph Cron["Cron Trigger · 07:00–07:50 BRT"]
+  subgraph Cron["Cron Trigger · 07:00–07:50 and 19:00–19:50 BRT"]
     I["Ingest<br/>fetch + parse RSS/Atom<br/>dedup by canonical URL"] --> Q[("D1<br/>items: pending")]
     Q --> E["Enrich (LLM)<br/>classify + bilingual summary"]
     E --> V{"Validate<br/>(zod + taxonomy)"}
@@ -54,8 +54,10 @@ flowchart LR
 
 The free plan allows 50 subrequests per invocation, and both feed fetches and AI calls count. So the daily run is a **staged pipeline with a subrequest budget**:
 
-- **07:00, 07:10, 07:20:** each step ingests one slice of the feeds, then enriches as many items as the remaining budget allows.
-- **07:30, 07:40, 07:50:** these steps only enrich what is still pending.
+- **:00, :10, :20** (at 07h and 19h): each step ingests one slice of the feeds, then enriches as many items as the remaining budget allows.
+- **:30, :40, :50:** these steps only enrich what is still pending.
+
+The 19:00 run exists because most sources publish in the US afternoon, which is the Brazilian evening; it costs no extra AI, since every story is summarized once.
 
 When a step hits a temporary limit (subrequest cap, rate limit, daily quota), the remaining items stay pending for the next step instead of being marked as failed. Every step is logged in the `runs` table.
 
@@ -298,7 +300,7 @@ npm test
 
 ### Em português
 
-O DevPulse é um agente de IA que roda todo dia às 7h. Ele lê fontes oficiais de tecnologia e monta um feed personalizado e bilíngue. A tela inicial mostra as últimas notícias de todas as áreas, sem filtro, começando pelos destaques do dia. Na aba "Para você", você escolhe as áreas (backend, frontend, banco de dados, dados, QA, IA, DevOps, segurança…) e marca suas linguagens favoritas com ★. Dá pra trocar entre PT-BR e EN no topo, e o tema pode ser claro, escuro ou automático. O projeto foi feito como portfólio de **AI Engineering**: tem saída estruturada com validação, retry com auto-correção, fallback, defesa contra prompt injection, evals com dataset rotulado e observabilidade. Tudo roda no plano gratuito da Cloudflare.
+O DevPulse é um agente de IA que roda todo dia às 7h e às 19h. Ele lê fontes oficiais de tecnologia e monta um feed personalizado e bilíngue. A tela inicial mostra as últimas notícias de todas as áreas, sem filtro, começando pelos destaques do dia. Na aba "Para você", você escolhe as áreas (backend, frontend, banco de dados, dados, QA, IA, DevOps, segurança…) e marca suas linguagens favoritas com ★. Dá pra trocar entre PT-BR e EN no topo, e o tema pode ser claro, escuro ou automático. O projeto foi feito como portfólio de **AI Engineering**: tem saída estruturada com validação, retry com auto-correção, fallback, defesa contra prompt injection, evals com dataset rotulado e observabilidade. Tudo roda no plano gratuito da Cloudflare.
 
 ## License
 

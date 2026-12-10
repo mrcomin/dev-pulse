@@ -18,6 +18,13 @@ test.describe("home", () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test("the shortest period is named for what it shows: the last 24 hours", async ({ page }) => {
+    await openHome(page);
+    await expect(page.locator("#days option").first()).toHaveText("Últimas 24h");
+    await page.locator("#days").selectOption("1");
+    await expect(page.locator(".hero p").first()).toContainText("Últimas 24 horas");
+  });
+
   test("switches language and theme", async ({ page }) => {
     await openHome(page);
     await page.locator('.lang-switch button[data-lang="en"]').click();
