@@ -65,7 +65,7 @@ jobs:
             # so this is how a quota problem (Workers AI error 4006) shows up.
             pending=$(echo "$h" | jq '[.items[]? | select(.status == "pending") | .n] | add // 0')
 
-            [ "$scheduled" -ge 6 ] || problems+=("Only $scheduled of the 6 scheduled pipeline steps ran in the last 24 h")
+            [ "$scheduled" -ge 12 ] || problems+=("Only $scheduled of the 12 scheduled pipeline steps (07:00 and 19:00 runs) ran in the last 24 h")
             [ "$failed" -eq 0 ] || problems+=("$failed pipeline step(s) failed in the last 24 h")
             [ "$unfinished" -le 0 ] || problems+=("$unfinished pipeline step(s) never finished (crash or CPU/time limit?)")
             [ "$bad" -le 5 ] || problems+=("$bad of $((ok + bad)) feeds are failing")
