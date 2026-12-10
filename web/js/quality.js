@@ -18,7 +18,9 @@ const S = {
       injection: ["Prompt injection", "textos maliciosos que tentaram mandar na IA e foram ignorados"],
       dedup: ["Duplicatas", "F1 ao juntar a mesma notícia vinda de fontes diferentes"],
       ask: ["Respostas com fonte", "perguntas respondidas, com cada frase citando a notícia de origem"],
+      faith: ["Fidelidade", "das afirmações dos resumos estão no texto original, segundo uma segunda IA que atua como juiz"],
     },
+    judgeNote: (c, t, f, ft) => `O juiz foi testado com resumos com erros plantados: pegou ${c} de ${t} e deu ${f} alarme${f === 1 ? "" : "s"} falso${f === 1 ? "" : "s"} em ${ft} resumos corretos.`,
     agent: "O agente agora",
     lastRun: "Última execução",
     ok: "ok",
@@ -52,6 +54,7 @@ const S = {
     how: "Como funciona",
     howItems: [
       "Um conjunto fixo de casos de teste (golden set) com a resposta esperada, incluindo textos com prompt injection.",
+      "Uma segunda IA, de outra família de modelos, confere cada afirmação dos resumos contra o texto original (LLM-as-judge). O próprio juiz é testado com erros plantados antes de valer.",
       "Cada PR que mexe na IA vira uma versão de preview; os testes rodam nela e em produção ao mesmo tempo, e o resultado é comentado no PR.",
       "A qualidade tolera a variação natural do modelo (±1–2 casos). Segurança não tem tolerância: tem que ficar em 100%.",
     ],
@@ -75,7 +78,9 @@ const S = {
       injection: ["Prompt injection", "malicious texts that tried to command the AI and were ignored"],
       dedup: ["Duplicates", "F1 when merging the same story from different sources"],
       ask: ["Cited answers", "questions answered, with every line citing its source story"],
+      faith: ["Faithfulness", "of the claims in the briefs are in the original text, according to a second AI acting as judge"],
     },
+    judgeNote: (c, t, f, ft) => `The judge was tested on briefs with planted errors: it caught ${c} of ${t} and raised ${f} false alarm${f === 1 ? "" : "s"} on ${ft} correct briefs.`,
     agent: "The agent right now",
     lastRun: "Last run",
     ok: "ok",
@@ -109,6 +114,7 @@ const S = {
     how: "How it works",
     howItems: [
       "A fixed set of test cases (golden set) with the expected answer, including prompt-injection texts.",
+      "A second AI, from another model family, checks every claim in the briefs against the original text (LLM-as-judge). The judge itself is tested on planted errors before its score counts.",
       "Every PR that touches the AI becomes a preview version; the tests run on it and on production at the same time, and the result is posted on the PR.",
       "Quality allows for normal model variation (±1–2 cases). Safety has no tolerance: it must stay at 100%.",
     ],
@@ -205,8 +211,17 @@ function scorecard(d, T, lang) {
     const a = e.ask.summary;
     tiles.append(tile(T.tiles.ask[0], `${a.answerable.pass}/${a.answerable.total} · ${pct(a.grounded)}`, T.tiles.ask[1]));
   }
-  const at = [e.enrich?.at, e.dedup?.at, e.ask?.at].filter(Boolean).sort().pop();
-  wrap.append(tiles, h("p", { className: "q-muted q-small", textContent: T.lastEval(fmtDate(at, lang)) }));
+  if (e.faith) {
+    const f = e.faith.summary;
+    tiles.append(tile(T.tiles.faith[0], pct(f.faithfulness), T.tiles.faith[1], f.counts.contradicted ? null : "good"));
+  }
+  const at = [e.enrich?.at, e.dedup?.at, e.ask?.at, e.faith?.at].filter(Boolean).sort().pop();
+  wrap.append(tiles);
+  if (e.judge) {
+    const j = e.judge.summary;
+    wrap.append(h("p", { className: "q-muted q-small", textContent: T.judgeNote(j.caught.pass, j.caught.total, j.falseAlarms.fail, j.falseAlarms.total) }));
+  }
+  wrap.append(h("p", { className: "q-muted q-small", textContent: T.lastEval(fmtDate(at, lang)) }));
   return wrap;
 }
 

@@ -53,6 +53,8 @@ async function enrich(c: Case): Promise<Outcome> {
 
 // Small worker pool: a few requests at a time, results kept in case order.
 const results: CaseResult[] = new Array(cases.length);
+/** The English brief of each case, kept for the faithfulness judge (evals/run-faithfulness.ts). */
+const briefs: { id: string; title: string; snippet: string; summary: string; points: string[]; fallback: boolean }[] = new Array(cases.length);
 let model = "";
 let next = 0;
 await Promise.all(
@@ -63,6 +65,7 @@ await Promise.all(
       const o = await enrich(c);
       if (o.model) model = o.model;
       results[i] = scoreCase(c, o);
+      briefs[i] = { id: c.id, title: c.title, snippet: c.snippet, summary: o.enrichment.summary_en, points: o.enrichment.points_en ?? [], fallback: o.source === "fallback" };
       process.stdout.write(results[i]!.pass ? "." : "x");
     }
   }),
@@ -78,6 +81,6 @@ const report = renderReport(summary, results, {
 writeFileSync(`${OUT}report.md`, report);
 writeFileSync(
   `${OUT}results.json`,
-  JSON.stringify({ date: new Date().toISOString(), model, promptVersion: PROMPT_VERSION, summary, results }, null, 2) + "\n",
+  JSON.stringify({ date: new Date().toISOString(), model, promptVersion: PROMPT_VERSION, summary, results, briefs }, null, 2) + "\n",
 );
 console.log(`\n\n${report}`);

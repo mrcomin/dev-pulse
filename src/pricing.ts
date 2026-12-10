@@ -6,7 +6,7 @@
 export const PRICING: Record<string, [number, number]> = {
   "@cf/google/gemma-4-26b-a4b-it": [9091, 27273],
   "@cf/mistralai/mistral-small-3.1-24b-instruct": [31876, 50488],
-  "@cf/qwen/qwen3-30b-a3b-fp8": [4625, 30475],
+  "@cf/qwen/qwen3-30b-a3b-fp8": [4625, 30475], // planned deprecation: Workers AI already refuses it
   "@cf/meta/llama-4-scout-17b-16e-instruct": [24545, 77273],
   "@cf/openai/gpt-oss-20b": [18182, 27273],
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26668, 204805],

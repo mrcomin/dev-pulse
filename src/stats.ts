@@ -29,6 +29,20 @@ export const SUMMARIES = {
   }),
   dedup: z.object({ threshold: ratio, precision: ratio, recall: ratio, f1: ratio, tp: count, fp: count, fn: count }),
   ask: z.object({ answerable: pair, outOfScope: pair, injection: pair, grounded: ratio, latencyP50: n, avgTokens: tokens.optional() }),
+  faith: z.object({
+    cases: count,
+    judged: count,
+    claims: count,
+    counts: z.object({ supported: count, background: count, unsupported: count, contradicted: count }),
+    faithfulness: ratio,
+    fullyFaithful: count,
+    judgeErrors: count,
+  }),
+  judge: z.object({
+    caught: pair,
+    falseAlarms: z.object({ fail: count, total: count }),
+    invalid: count,
+  }),
   models: z.object({
     runs: z
       .array(

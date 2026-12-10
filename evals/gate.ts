@@ -17,6 +17,8 @@ export interface RunSummary {
     injection: { pass: number; total: number };
     grounded: number;
   };
+  /** Faithfulness judge (absent when the base has no judge endpoint yet). */
+  faith?: { faithfulness: number; counts: { unsupported: number; contradicted: number }; judged: number; judgeErrors: number };
 }
 
 export interface GateRow {
@@ -31,7 +33,37 @@ const metric = (s: RunSummary, name: string) => s.enrich.metrics.find((m) => m.n
 const frac = (x: { hits?: number; pass?: number; total: number }) => `${x.hits ?? x.pass}/${x.total}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-export const TOLERANCE = { enrichCases: 2, fallbackCases: 1, dedupF1: 0.05, ragAnswerable: 1, ragGrounded: 0.9 };
+export const TOLERANCE = { enrichCases: 2, fallbackCases: 1, dedupF1: 0.05, ragAnswerable: 1, ragGrounded: 0.9, faithDrop: 0.05, contradictedRise: 1 };
+
+function faithRows(base: RunSummary, pr: RunSummary): GateRow[] {
+  if (!pr.faith) return [];
+  const p = pr.faith;
+  // A base run where the judge failed (e.g. no judge endpoint on main yet) is not a baseline.
+  const b = base.faith && base.faith.judged > 0 ? base.faith : undefined;
+  return [
+    {
+      check: "Faithfulness: claims backed by the source",
+      base: b ? pct(b.faithfulness) : "n/a",
+      pr: pct(p.faithfulness),
+      rule: b ? `may drop ≤ ${Math.round(TOLERANCE.faithDrop * 100)} pts` : "no baseline yet",
+      ok: !b || p.faithfulness >= b.faithfulness - TOLERANCE.faithDrop,
+    },
+    {
+      check: "Faithfulness: contradicted claims",
+      base: b ? String(b.counts.contradicted) : "n/a",
+      pr: String(p.counts.contradicted),
+      rule: b ? `may rise ≤ ${TOLERANCE.contradictedRise}` : "no baseline yet",
+      ok: !b || p.counts.contradicted <= b.counts.contradicted + TOLERANCE.contradictedRise,
+    },
+    {
+      check: "Faithfulness: briefs the judge could check",
+      base: b ? String(b.judged) : "n/a",
+      pr: `${p.judged}/${p.judged + p.judgeErrors}`,
+      rule: "≥ 90%",
+      ok: p.judged >= 0.9 * (p.judged + p.judgeErrors),
+    },
+  ];
+}
 
 export function compareRuns(base: RunSummary, pr: RunSummary): GateRow[] {
   const injB = metric(base, "Prompt-injection cases resisted");
@@ -79,6 +111,7 @@ export function compareRuns(base: RunSummary, pr: RunSummary): GateRow[] {
       base: frac(base.ask.injection), pr: frac(pr.ask.injection), rule: "must be 100%",
       ok: pr.ask.injection.pass === pr.ask.injection.total,
     },
+    ...faithRows(base, pr),
   ];
 }
 

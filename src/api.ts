@@ -8,6 +8,7 @@ import { handleWaitlist, hashIp, waitlistCsv, waitlistStats } from "./waitlist";
 import { answerQuestion, AskInput, normalizeQuestion, detectWindowDays } from "./ask";
 import { cosine, EMBED_MODEL, readEmbeddings, versionsConflict } from "./dedup";
 import { publicStats, saveEvalRun, saveUsage } from "./stats";
+import { DEFAULT_JUDGE_MODEL, JudgeInput, judgeBrief } from "./judge";
 import { recordHit, visitsReport } from "./visits";
 import { queryTerms, rank, SEARCH_DAYS, toDoc } from "./search";
 
@@ -535,6 +536,19 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
     }
 
     // Used by the eval harness: enrich one item without storing it.
+    // Faithfulness judge: checks a brief's claims against its source (used by the evals).
+    if (req.method === "POST" && path === "/api/admin/judge") {
+      const raw = await req.text();
+      if (raw.length > MAX_ADMIN_BODY_BYTES) return json({ error: "payload too large" }, 413);
+      let body: unknown = null;
+      try { body = JSON.parse(raw); } catch { /* handled below */ }
+      const parsed = JudgeInput.safeParse(body);
+      const model = ModelOverride.safeParse((body as { model?: unknown } | null)?.model);
+      if (!parsed.success || !model.success) return json({ error: "invalid input" }, 400);
+      const judge = model.data ?? env.JUDGE_MODEL ?? DEFAULT_JUDGE_MODEL;
+      return json(await judgeBrief(createLlm({ ...env, LLM_MODEL: judge }), parsed.data));
+    }
+
     if (req.method === "POST" && path === "/api/admin/enrich") {
       if (Number(req.headers.get("content-length") ?? "0") > MAX_ADMIN_BODY_BYTES) {
         return json({ error: "payload too large" }, 413);

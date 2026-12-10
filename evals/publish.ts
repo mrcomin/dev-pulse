@@ -5,7 +5,7 @@
  *   DEVPULSE_URL=... ADMIN_TOKEN=... tsx evals/publish.ts [dir]   (default: evals/)
  *
  * Posts whatever result files exist in <dir>: results.json, dedup-results.json,
- * ask-results.json, models-results.json.
+ * ask-results.json, faithfulness-results.json, judge-results.json, models-results.json.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { costPerUse, isSafe, quality, type ModelRun } from "./models";
@@ -42,6 +42,12 @@ if (dedup) {
 
 const ask = read("ask-results.json");
 if (ask) await post("ask", ask.summary, { version: ask.version ?? undefined });
+
+const faith = read("faithfulness-results.json");
+if (faith) await post("faith", faith.summary, { model: faith.judge ?? undefined, version: faith.judgeVersion });
+
+const judge = read("judge-results.json");
+if (judge) await post("judge", judge.summary, { model: judge.model ?? undefined });
 
 const models = read("models-results.json");
 if (models) {

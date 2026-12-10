@@ -1,13 +1,13 @@
 name: models
 
 # Compares candidate LLMs on the same golden sets: quality x latency x cost.
-# Manual only: each model costs ~35 LLM calls, so keep it to ~4 models a day
+# Manual only: each model costs ~35 LLM calls, so keep it to ~3 models a day
 # (the daily pipeline needs ~2.6k of the 10k free neurons).
 on:
   workflow_dispatch:
     inputs:
       models:
-        description: Comma-separated Workers AI models (empty = the default 4 candidates)
+        description: Comma-separated Workers AI models (empty = the default 3 candidates)
         required: false
         default: ""
 
