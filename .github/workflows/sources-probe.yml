@@ -1,0 +1,23 @@
+name: sources-probe
+# Temporary: checks candidate feeds (no AI calls). Removed before merge.
+on:
+  push:
+    branches: [feat/ai-labs]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          while IFS='|' read -r id url; do
+            [ -z "$id" ] && continue
+            body=$(curl -sL --max-time 20 -A "DevPulse/1.0 (+https://dev-pulse.mrclab.workers.dev)" -w '\n%{http_code}' "$url")
+            code=$(echo "$body" | tail -1)
+            items=$(echo "$body" | grep -oE '<(item|entry)[ >]' | wc -l)
+            newest=$(echo "$body" | grep -oE '<(pubDate|updated|published)>[^<]+' | sed -n '1,3p' | sed 's/<[a-zA-Z]*>//' | tr '\n' ';')
+            echo "PROBE $id code=$code items=$items newest=$newest"
+          done < scripts/source-candidates.txt
