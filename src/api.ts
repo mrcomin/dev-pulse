@@ -7,7 +7,7 @@ import { runStep, type Env } from "./pipeline";
 import { handleWaitlist, hashIp, waitlistCsv, waitlistStats } from "./waitlist";
 import { answerQuestion, AskInput, normalizeQuestion, detectWindowDays } from "./ask";
 import { cosine, EMBED_MODEL, readEmbeddings, versionsConflict } from "./dedup";
-import { publicStats, saveEvalRun } from "./stats";
+import { publicStats, saveEvalRun, saveUsage } from "./stats";
 import { DEFAULT_JUDGE_MODEL, JudgeInput, judgeBrief } from "./judge";
 import { recordHit, visitsReport } from "./visits";
 import { queryTerms, rank, SEARCH_DAYS, toDoc } from "./search";
@@ -459,6 +459,14 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
 
     // Manual run of one cron step: POST /api/admin/run?slice=0|1|2  (omit slice = enrich only)
     if (req.method === "GET" && path === "/api/admin/waitlist") return json(await waitlistStats(env.DB));
+    if (req.method === "POST" && path === "/api/admin/usage") {
+      const text = await req.text();
+      if (text.length > 64_000) return json({ error: "too large" }, 413);
+      let body: unknown = null;
+      try { body = JSON.parse(text); } catch { /* invalid */ }
+      const saved = await saveUsage(env.DB, body);
+      return json(saved, saved.ok ? 201 : 400);
+    }
     if (req.method === "GET" && path === "/api/admin/visits") {
       const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days")) || 30));
       return json(await visitsReport(env.DB, days));

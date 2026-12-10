@@ -73,6 +73,46 @@ export const EvalPost = z.object({
 
 const KEEP_PER_SUITE = 60;
 
+/** Real usage posted by CI (scripts/ai-usage.mjs --post), validated before it is stored. */
+export const UsagePost = z.object({
+  last24h: n.max(1_000_000),
+  byDay: z
+    .array(
+      z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        model: z.string().regex(/^@cf\/[a-z0-9._-]+\/[a-z0-9._-]{2,80}$/i),
+        calls: count,
+        neurons: n.max(1_000_000),
+        inputTokens: n.default(0),
+        outputTokens: n.default(0),
+      }),
+    )
+    .max(500),
+});
+
+export async function saveUsage(db: D1Database, body: unknown): Promise<{ ok: boolean; error?: string }> {
+  const parsed = UsagePost.safeParse(body);
+  if (!parsed.success) return { ok: false, error: "invalid usage" };
+  const stmts = parsed.data.byDay.map((r) =>
+    db
+      .prepare(
+        `INSERT INTO ai_usage (day, model, calls, neurons, input_tokens, output_tokens) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (day, model) DO UPDATE SET calls = excluded.calls, neurons = excluded.neurons,
+           input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens`,
+      )
+      .bind(r.date, r.model, r.calls, Math.round(r.neurons), Math.round(r.inputTokens), Math.round(r.outputTokens)),
+  );
+  stmts.push(
+    db
+      .prepare(`INSERT INTO ai_usage_window (id, measured_at, last24h) VALUES (1, ?, ?)
+                ON CONFLICT (id) DO UPDATE SET measured_at = excluded.measured_at, last24h = excluded.last24h`)
+      .bind(new Date().toISOString(), Math.round(parsed.data.last24h)),
+  );
+  await db.batch(stmts);
+  await db.prepare(`DELETE FROM ai_usage WHERE day < ?`).bind(new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)).run();
+  return { ok: true };
+}
+
 export async function saveEvalRun(db: D1Database, body: unknown): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
   const post = EvalPost.safeParse(body);
   if (!post.success) return { ok: false, error: "invalid run" };
@@ -139,6 +179,16 @@ export async function publicStats(env: Env) {
 
   const asks = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ask_usage WHERE at >= ?`).bind(since(1)).first<{ n: number }>();
 
+  // Real usage measured by Cloudflare (posted daily by CI): daily totals and the cost of one brief.
+  const usageDays = await env.DB.prepare(
+    `SELECT day, SUM(neurons) AS neurons, SUM(calls) AS calls FROM ai_usage WHERE day >= ? GROUP BY day ORDER BY day`,
+  ).bind(since(14).slice(0, 10)).all<{ day: string; neurons: number; calls: number }>();
+  const writer = (env.LLM_MODEL ?? "").split(",")[0] || "";
+  const perCall = await env.DB.prepare(
+    `SELECT SUM(neurons) AS neurons, SUM(calls) AS calls FROM ai_usage WHERE model = ? AND day >= ?`,
+  ).bind(writer, since(7).slice(0, 10)).first<{ neurons: number | null; calls: number | null }>();
+  const window = await env.DB.prepare(`SELECT measured_at, last24h FROM ai_usage_window WHERE id = 1`).first<{ measured_at: string; last24h: number }>();
+
   // Latest run per suite + the enrichment history for the trend line.
   const latest = await env.DB.prepare(
     `SELECT e.suite, e.created_at, e.model, e.version, e.summary FROM eval_runs e
@@ -171,6 +221,12 @@ export async function publicStats(env: Env) {
       questions: asks?.n ?? 0,
     },
     daily: daily.results,
+    usage: {
+      source: usageDays.results.length ? "cloudflare" : "estimate",
+      days: usageDays.results,
+      last24h: window ? { measuredAt: window.measured_at, neurons: window.last24h } : null,
+      neuronsPerCall: perCall?.calls ? Math.round((perCall.neurons ?? 0) / perCall.calls) : null,
+    },
     dedup: { merged: dup?.merged ?? 0, total: dup?.total ?? 0 },
     evals,
     history: history.results

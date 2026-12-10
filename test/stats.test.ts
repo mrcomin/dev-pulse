@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EvalPost, SUMMARIES } from "../src/stats";
+import { EvalPost, SUMMARIES, UsagePost } from "../src/stats";
 import { neurons } from "../src/pricing";
 
 const enrich = {
@@ -58,5 +58,17 @@ describe("faithfulness schemas", () => {
     expect(SUMMARIES.faith.safeParse({ cases: 23, judged: 21, claims: 90, counts: { supported: 80, background: 4, unsupported: 5, contradicted: 1 }, faithfulness: 0.93, fullyFaithful: 16, judgeErrors: 0 }).success).toBe(true);
     expect(SUMMARIES.judge.safeParse({ caught: { pass: 9, total: 10 }, falseAlarms: { fail: 0, total: 6 }, invalid: 0 }).success).toBe(true);
     expect(EvalPost.safeParse({ suite: "faith", summary: {} }).success).toBe(true);
+  });
+});
+
+describe("real AI usage", () => {
+  const day = { date: "2026-12-08", model: "@cf/google/gemma-4-26b-a4b-it", calls: 483, neurons: 8709, inputTokens: 522838, outputTokens: 152596 };
+  it("accepts Cloudflare's per-day totals", () => {
+    expect(UsagePost.safeParse({ last24h: 12100, byDay: [day] }).success).toBe(true);
+  });
+  it("rejects malformed rows", () => {
+    expect(UsagePost.safeParse({ last24h: 1, byDay: [{ ...day, date: "yesterday" }] }).success).toBe(false);
+    expect(UsagePost.safeParse({ last24h: 1, byDay: [{ ...day, model: "'; DROP TABLE ai_usage; --" }] }).success).toBe(false);
+    expect(UsagePost.safeParse({ last24h: -5, byDay: [] }).success).toBe(false);
   });
 });

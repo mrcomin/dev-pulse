@@ -46,6 +46,13 @@ const evals = {
 for (const [suite, summary] of Object.entries(evals)) {
   sql.push(`INSERT INTO eval_runs (suite, created_at, version, summary) VALUES (${esc(suite)}, ${esc(new Date(now).toISOString())}, 'e2e', ${esc(JSON.stringify(summary))});`);
 }
+// Real-usage rows (normally posted by CI from Cloudflare's analytics): 14 days, one over the limit.
+for (let d = 13; d >= 0; d--) {
+  const day = new Date(now - d * 86_400_000).toISOString().slice(0, 10);
+  const neurons = d === 1 ? 11_200 : 1_500 + ((d * 731) % 2_500);
+  sql.push(`INSERT INTO ai_usage (day, model, calls, neurons) VALUES (${esc(day)}, '@cf/google/gemma-4-26b-a4b-it', ${Math.round(neurons / 18)}, ${neurons});`);
+}
+sql.push(`INSERT INTO ai_usage_window (id, measured_at, last24h) VALUES (1, ${esc(new Date(now).toISOString())}, 3300);`);
 sql.push(`INSERT INTO runs (started_at, finished_at, step) VALUES (${esc(new Date(now).toISOString())}, ${esc(new Date(now).toISOString())}, 'enrich');`);
 writeFileSync(`${root}e2e/.state/seed.sql`, sql.join("\n"));
 wrangler("d1", "execute", "dev-pulse", "--local", "--file", "e2e/.state/seed.sql");
