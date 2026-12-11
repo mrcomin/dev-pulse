@@ -2,7 +2,7 @@
 
 **A daily AI agent that reads official tech sources and turns them into a personalized, bilingual (PT-BR / EN) feed. It covers backend, frontend, mobile, databases, data, QA, AI, DevOps and security.**
 
-Every morning at 07:00 (São Paulo) the agent checks ~47 official feeds: language blogs, release notes and changelogs. An LLM classifies each new item by area, technology, type and importance, and writes a short summary in Portuguese and in English.
+Twice a day, at 07:00 and 19:00 (São Paulo), the agent checks 56 official feeds: language blogs, release notes and changelogs. An LLM classifies each new item by area, technology, type and importance, and writes a short summary in Portuguese and in English.
 
 The web page has two views:
 
@@ -38,7 +38,7 @@ Everything runs on the **Cloudflare free tier**: Workers, Cron Triggers, D1, Wor
 
 ```mermaid
 flowchart LR
-  subgraph Cron["Cron Trigger · 07:00–07:50 BRT"]
+  subgraph Cron["Cron Trigger · 07:00–07:50 and 19:00–19:50 BRT"]
     I["Ingest<br/>fetch + parse RSS/Atom<br/>dedup by canonical URL"] --> Q[("D1<br/>items: pending")]
     Q --> E["Enrich (LLM)<br/>classify + bilingual summary"]
     E --> V{"Validate<br/>(zod + taxonomy)"}
@@ -54,14 +54,18 @@ flowchart LR
 
 The free plan allows 50 subrequests per invocation, and both feed fetches and AI calls count. So the daily run is a **staged pipeline with a subrequest budget**:
 
-- **07:00, 07:10, 07:20:** each step ingests one slice of the feeds, then enriches as many items as the remaining budget allows.
-- **07:30, 07:40, 07:50:** these steps only enrich what is still pending.
+- **:00, :10, :20** (at 07h and 19h): each step ingests one slice of the feeds, then enriches as many items as the remaining budget allows.
+- **:30, :40, :50:** these steps only enrich what is still pending.
+
+The 19:00 run exists because most sources publish in the US afternoon, which is the Brazilian evening; it costs no extra AI, since every story is summarized once.
 
 When a step hits a temporary limit (subrequest cap, rate limit, daily quota), the remaining items stay pending for the next step instead of being marked as failed. Every step is logged in the `runs` table.
 
 ## Eval scorecard
 
 **Live version:** [dev-pulse.mrclab.workers.dev/#/quality](https://dev-pulse.mrclab.workers.dev/#/quality) shows the latest production evals, their history, the model comparison, the daily AI budget and the pipeline health. Every production eval run is recorded by CI (`evals/publish.ts` → `POST /api/admin/evals`, validated per suite; only aggregates are public).
+
+**Faithfulness (LLM-as-judge):** a judge from another model family (gpt-oss-20b from OpenAI; the writer is Google's Gemma 4) splits each brief into atomic claims and labels them *supported*, *background*, *unsupported* or *contradicted* against the source (`src/judge.ts`). The judge is only trusted after its own calibration: 16 briefs, 10 of them with one planted error (wrong version or number, invented feature/date/effect, reversed change, changed severity, and a prompt injection asking it to approve everything). A catch only counts when the flagged claim is the planted one (`evals/judge.jsonl`, `npm run eval:judge`); the briefs' score comes from `npm run eval:faith`.
 
 **End-to-end tests:** `npm run e2e` starts the Worker locally with a seeded D1 (no Cloudflare account, no AI calls: the AI is mocked in the browser) and drives a real browser on desktop and mobile: home, filters, language and theme, the sliding tabs, article briefs, the quality page, "Ask the feed" (cited answer, related news, rate limit), the visit counter and axe accessibility checks. Every test also fails on any browser console error or sideways scroll. They run in the required CI check, so a broken page cannot be merged.
 
@@ -128,6 +132,15 @@ What it showed:
 - **The backup is the weak spot.** Mistral, used when Gemma times out, *answered* a prompt-injection question instead of declining. The RAG validator still drops uncited lines, but a backup should not be the less safe model. gpt-oss-20b's failure was benign (its output broke the schema, so the heuristic fallback ran; nothing was obeyed), and it is 2× cheaper and faster than Mistral — so it became the backup, through the eval gate.
 - **Qwen3 30B** was dropped before the run: Workers AI already refuses it (planned deprecation), which the faithfulness judge's smoke test caught.
 - Each model ran each case once; differences of 1–2 cases are within run-to-run noise.
+
+### Incident: the free AI quota is a rolling 24-hour window (2026-12-09)
+
+The 07:00 run fetched 37 stories but could not summarize any: Workers AI answered `4006` (daily free allocation used up). Real usage from Cloudflare's GraphQL Analytics (`aiInferenceAdaptiveGroups`) showed why: that UTC day had used only 3.3k neurons (the model comparison), but the 24 hours before the run had ~12k (8.8k of eval gates, evals and tests the previous day, plus the comparison). The allocation behaves like a rolling window, not a midnight reset. The token-based cost estimates were right (3.2k estimated vs 3.3k measured); the schedule was wrong.
+
+What changed:
+- `scripts/ai-usage.mjs` reads the **real** neurons per day and model, and for the last 24 h, from Cloudflare.
+- The eval, eval-gate and models workflows **check the quota first** and stop with a clear message when the run would not fit, instead of starving the daily pipeline.
+- The daily alert also flags stories still waiting for a summary after the 07:00 run (a deferred step is not a failure, so quota problems were invisible to it), and records the real usage, which the quality page now shows instead of the estimate.
 
 ## AI engineering highlights
 
@@ -273,7 +286,7 @@ npm test
 ## Roadmap
 
 - [x] Semantic dedup across sources (embeddings + Cloudflare Vectorize), so the same news from 3 blogs becomes one card
-- [ ] LLM-as-judge eval for summary faithfulness (does the summary claim anything that is not in the source?)
+- [x] LLM-as-judge eval for summary faithfulness (does the summary claim anything that is not in the source?)
 - [x] "Ask the feed": RAG over the last 30 days ("what changed in .NET this month?")
 - [x] Eval-gated pull requests (preview version vs production, PR comment, block on regression)
 - [x] Model comparison by eval: quality × latency × cost
@@ -287,7 +300,7 @@ npm test
 
 ### Em português
 
-O DevPulse é um agente de IA que roda todo dia às 7h. Ele lê fontes oficiais de tecnologia e monta um feed personalizado e bilíngue. A tela inicial mostra as últimas notícias de todas as áreas, sem filtro, começando pelos destaques do dia. Na aba "Para você", você escolhe as áreas (backend, frontend, banco de dados, dados, QA, IA, DevOps, segurança…) e marca suas linguagens favoritas com ★. Dá pra trocar entre PT-BR e EN no topo, e o tema pode ser claro, escuro ou automático. O projeto foi feito como portfólio de **AI Engineering**: tem saída estruturada com validação, retry com auto-correção, fallback, defesa contra prompt injection, evals com dataset rotulado e observabilidade. Tudo roda no plano gratuito da Cloudflare.
+O DevPulse é um agente de IA que roda todo dia às 7h e às 19h. Ele lê fontes oficiais de tecnologia e monta um feed personalizado e bilíngue. A tela inicial mostra as últimas notícias de todas as áreas, sem filtro, começando pelos destaques do dia. Na aba "Para você", você escolhe as áreas (backend, frontend, banco de dados, dados, QA, IA, DevOps, segurança…) e marca suas linguagens favoritas com ★. Dá pra trocar entre PT-BR e EN no topo, e o tema pode ser claro, escuro ou automático. O projeto foi feito como portfólio de **AI Engineering**: tem saída estruturada com validação, retry com auto-correção, fallback, defesa contra prompt injection, evals com dataset rotulado e observabilidade. Tudo roda no plano gratuito da Cloudflare.
 
 ## License
 

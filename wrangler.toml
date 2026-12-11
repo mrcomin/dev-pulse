@@ -9,13 +9,15 @@ compatibility_flags = ["nodejs_compat"]
 directory = "./web"
 binding = "ASSETS"
 
-# Daily pipeline at 07:00 America/Sao_Paulo (= 10:00 UTC; Brazil has no DST).
+# Pipeline twice a day: 07:00 and 19:00 America/Sao_Paulo (= 10:00 and 22:00 UTC; Brazil has no DST).
+# Most sources publish in US afternoons (= Brazilian evening), so the 19:00 run brings them the same
+# day. It costs no extra AI: every story is still summarized once.
 # The free plan caps each invocation at 50 subrequests (feed fetches AND AI calls),
 # so the run is split into 6 short steps, 10 minutes apart:
-#   07:00, 07:10, 07:20 -> ingest one slice of feeds + enrich what the budget allows
-#   07:30, 07:40, 07:50 -> enrich whatever is still pending
+#   :00, :10, :20 -> ingest one slice of feeds + enrich what the budget allows
+#   :30, :40, :50 -> enrich whatever is still pending
 [triggers]
-crons = ["0,10,20,30,40,50 10 * * *"]
+crons = ["0,10,20,30,40,50 10,22 * * *"]
 
 # Free LLM: Workers AI (no API key, free daily allowance).
 [ai]

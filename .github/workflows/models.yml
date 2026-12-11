@@ -1,13 +1,13 @@
 name: models
 
 # Compares candidate LLMs on the same golden sets: quality x latency x cost.
-# Manual only: each model costs ~35 LLM calls, so keep it to ~4 models a day
+# Manual only: each model costs ~35 LLM calls, so keep it to ~3 models a day
 # (the daily pipeline needs ~2.6k of the 10k free neurons).
 on:
   workflow_dispatch:
     inputs:
       models:
-        description: Comma-separated Workers AI models (empty = the default 4 candidates)
+        description: Comma-separated Workers AI models (empty = the default 3 candidates)
         required: false
         default: ""
 
@@ -32,6 +32,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check the Workers AI quota (real usage, rolling 24 h)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          node scripts/ai-usage.mjs --markdown >> "$GITHUB_STEP_SUMMARY" || true
+          node scripts/ai-usage.mjs --post https://dev-pulse.mrclab.workers.dev || true
+          # Leaves room for the daily 07:00 pipeline; fails here instead of starving it.
+          node scripts/ai-usage.mjs --need 4500 || { echo "::error::Not enough Workers AI quota in the last 24 h for this run (~4500 neurons). Run it again later."; exit 1; }
       - name: Run the evals once per model
         env:
           DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev

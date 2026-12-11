@@ -16,6 +16,8 @@
     "eval:dedup": "tsx evals/run-dedup-eval.ts",
     "eval:ask": "tsx evals/run-ask-eval.ts",
     "eval:models": "tsx evals/run-models.ts",
+    "eval:judge": "tsx evals/run-judge-eval.ts",
+    "eval:faith": "tsx evals/run-faithfulness.ts",
     "e2e": "playwright test"
   },
   "dependencies": {

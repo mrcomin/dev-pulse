@@ -18,6 +18,13 @@ test.describe("home", () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test("the shortest period is named for what it shows: the last 24 hours", async ({ page }) => {
+    await openHome(page);
+    await expect(page.locator("#days option").first()).toHaveText("Últimas 24h");
+    await page.locator("#days").selectOption("1");
+    await expect(page.locator(".hero p").first()).toContainText("Últimas 24 horas");
+  });
+
   test("switches language and theme", async ({ page }) => {
     await openHome(page);
     await page.locator('.lang-switch button[data-lang="en"]').click();
@@ -75,6 +82,14 @@ test.describe("quality page", () => {
     await expect(page.locator(".q-tile-value").first()).toHaveText("21/23");
     await expect(page.locator(".q-stats .q-stat")).not.toHaveCount(0);
     await expect(page.locator("svg.q-chart").first()).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("shows real AI usage measured by Cloudflare, with the free limit", async ({ page }) => {
+    await page.goto("/#/quality");
+    await expect(page.locator(".q-budget-head strong")).toContainText(/3[.,]300/);
+    await expect(page.locator(".q-budget .q-small")).toContainText("Cloudflare");
+    await expect(page.locator("line.q-limit")).toHaveCount(1);
     await expectNoHorizontalScroll(page);
   });
 

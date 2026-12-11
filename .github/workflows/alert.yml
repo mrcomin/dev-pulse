@@ -28,6 +28,17 @@ jobs:
       GH_REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Record real Workers AI usage (shown on the quality page)
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node scripts/ai-usage.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
+          node scripts/ai-usage.mjs --post "$SITE"
       - name: Check the agent
         id: check
         shell: bash
@@ -50,11 +61,15 @@ jobs:
             bad=$(echo "$h" | jq '.last24h.feeds.error // 0')
             llm=$(echo "$h" | jq '(.last24h.items.llm // 0) + (.last24h.items["llm-repaired"] // 0)')
             fb=$(echo "$h" | jq '.last24h.items.fallback // 0')
+            # Items still waiting for a summary after the 07:00–07:50 run. Deferred steps are not failures,
+            # so this is how a quota problem (Workers AI error 4006) shows up.
+            pending=$(echo "$h" | jq '[.items[]? | select(.status == "pending") | .n] | add // 0')
 
-            [ "$scheduled" -ge 6 ] || problems+=("Only $scheduled of the 6 scheduled pipeline steps ran in the last 24 h")
+            [ "$scheduled" -ge 12 ] || problems+=("Only $scheduled of the 12 scheduled pipeline steps (07:00 and 19:00 runs) ran in the last 24 h")
             [ "$failed" -eq 0 ] || problems+=("$failed pipeline step(s) failed in the last 24 h")
             [ "$unfinished" -le 0 ] || problems+=("$unfinished pipeline step(s) never finished (crash or CPU/time limit?)")
             [ "$bad" -le 5 ] || problems+=("$bad of $((ok + bad)) feeds are failing")
+            [ "$pending" -le 10 ] || problems+=("$pending items are still waiting for a summary after the 07:00 run (AI quota used up? run ops > usage)")
             total=$((llm + fb))
             if [ "$total" -ge 5 ] && [ $((fb * 100 / total)) -gt 20 ]; then
               problems+=("$fb of $total items in the last 24 h fell back to heuristics (LLM failing? model retired? quota?)")
@@ -66,6 +81,7 @@ jobs:
               echo "| Failed / unfinished steps | $failed / $unfinished |"
               echo "| Feeds ok / failing | $ok / $bad |"
               echo "| Items with AI / fallback (24 h) | $llm / $fb |"
+              echo "| Items still waiting for a summary | $pending |"
             } > summary.md
           fi
 

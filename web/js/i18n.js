@@ -15,7 +15,7 @@ export const AREA_ICONS = {
 
 export const STRINGS = {
   "pt-BR": {
-    tagline: "Novidades de tecnologia, todo dia às 7h",
+    tagline: "Novidades de tecnologia, todo dia às 7h e às 19h",
     home: "Início",
     forYou: "Para você",
     quality: "Qualidade",
@@ -24,13 +24,13 @@ export const STRINGS = {
     themeLabel: "Tema",
     themes: { system: "Automático", light: "Claro", dark: "Escuro" },
     heroTitle: (n, a) => `${n} ${n === 1 ? "novidade" : "novidades"} em ${a} ${a === 1 ? "área" : "áreas"}`,
-    heroSub: (d) => `Últimos ${d} ${d === 1 ? "dia" : "dias"} · resumido por IA a partir de fontes oficiais`,
+    heroSub: (d) => `${d === 1 ? "Últimas 24 horas" : `Últimos ${d} dias`} · resumido por IA a partir de fontes oficiais`,
     highlights: "Destaques",
     latest: "Últimas notícias",
     allAreas: "Todas",
     onlyFav: "Só favoritas",
     kindAny: "Todos os tipos",
-    days1: "Hoje",
+    days1: "Últimas 24h",
     days7: "7 dias",
     days30: "30 dias",
     kinds: {
@@ -129,7 +129,7 @@ export const STRINGS = {
     },
   },
   en: {
-    tagline: "Tech updates, every day at 7am",
+    tagline: "Tech updates, every day at 7am and 7pm",
     home: "Home",
     forYou: "For you",
     quality: "Quality",
@@ -138,13 +138,13 @@ export const STRINGS = {
     themeLabel: "Theme",
     themes: { system: "Auto", light: "Light", dark: "Dark" },
     heroTitle: (n, a) => `${n} ${n === 1 ? "update" : "updates"} across ${a} ${a === 1 ? "area" : "areas"}`,
-    heroSub: (d) => `Last ${d} ${d === 1 ? "day" : "days"} · AI-summarized from official sources`,
+    heroSub: (d) => `${d === 1 ? "Last 24 hours" : `Last ${d} days`} · AI-summarized from official sources`,
     highlights: "Highlights",
     latest: "Latest news",
     allAreas: "All",
     onlyFav: "Favorites only",
     kindAny: "All types",
-    days1: "Today",
+    days1: "Last 24h",
     days7: "7 days",
     days30: "30 days",
     kinds: {

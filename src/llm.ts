@@ -115,11 +115,12 @@ type Call = (model: string, messages: ChatMessage[], maxTokens: number, temperat
 /** Wraps a raw call with model fallback, error classification and an optional call counter. */
 function withFallback(models: string[], call: Call, onCall?: () => void, timeoutMs = CALL_TIMEOUT_MS): LlmClient {
   let index = 0; // shared across calls: once a model is gone, skip it for the rest of the run
+  let lastGone = "";
   return {
     async chat(messages, opts = {}) {
       for (;;) {
         const model = models[index];
-        if (!model) throw new Error("no LLM model available (all configured models are deprecated or missing)");
+        if (!model) throw new Error(`no LLM model available (all configured models are deprecated or missing)${lastGone ? `; last error: ${lastGone}` : ""}`);
         const start = Date.now();
         onCall?.();
         try {
@@ -135,6 +136,7 @@ function withFallback(models: string[], call: Call, onCall?: () => void, timeout
             continue;
           }
           if (isModelGone(msg)) {
+            lastGone = `${model}: ${msg.slice(0, 160)}`;
             index++;
             continue; // loops once more and throws "no LLM model available"
           }

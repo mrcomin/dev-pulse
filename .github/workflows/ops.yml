@@ -18,6 +18,7 @@ on:
           - waitlist           # waitlist counts (no e-mails are ever printed)
           - ask-check          # run the suggested questions (no cache) and show what each one found
           - visits             # visits of the last 30 days: per day, country, referrer and page
+          - usage              # real Workers AI usage (neurons) measured by Cloudflare: last 24 h and per day
       rounds:
         description: Enrich rounds (each handles up to 5 items, ~1-2 min)
         type: choice
@@ -40,7 +41,12 @@ jobs:
       ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
       ACTION: ${{ inputs.action }}
       ROUNDS: ${{ inputs.rounds }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Run
         shell: bash
         run: |
@@ -63,6 +69,12 @@ jobs:
               r=$(api -X POST "$SITE/api/admin/run?slice=$slice")
               summary "- Feeds slice $slice: $(echo "$r" | jq -r '"\(.feedsOk) ok, \(.feedsFailed) failed, \(.itemsNew) new, \(.itemsEnriched) with AI"')"
             done
+          fi
+
+          if [ "$ACTION" = "usage" ]; then
+            node scripts/ai-usage.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
+            node scripts/ai-usage.mjs --post "$SITE"
+            exit 0
           fi
 
           if [ "$ACTION" = "visits" ]; then

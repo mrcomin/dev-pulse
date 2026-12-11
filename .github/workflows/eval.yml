@@ -3,7 +3,7 @@ name: eval
 # Runs the golden-set evals against the production model, shows the scorecard in the job
 # summary, keeps the report as an artifact and records the summaries in the eval history
 # (shown on the public /quality page).
-# Cost: ~23 LLM calls (~600 Workers AI neurons) + one embedding call for the dedup pairs.
+# Cost: ~23 enrichment + 12 RAG + 16 + ~21 judge calls (~1.7k Workers AI neurons) + embeddings.
 on:
   workflow_dispatch:
 
@@ -28,6 +28,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check the Workers AI quota (real usage, rolling 24 h)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          node scripts/ai-usage.mjs --markdown >> "$GITHUB_STEP_SUMMARY" || true
+          node scripts/ai-usage.mjs --post https://dev-pulse.mrclab.workers.dev || true
+          # Leaves room for the daily 07:00 pipeline; fails here instead of starving it.
+          node scripts/ai-usage.mjs --need 2500 || { echo "::error::Not enough Workers AI quota in the last 24 h for this run (~2500 neurons). Run it again later."; exit 1; }
       - name: Run evals
         run: npm run eval
         env:
@@ -46,12 +56,26 @@ jobs:
         env:
           DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+      - name: Calibrate the faithfulness judge (planted errors)
+        if: always()
+        run: npm run eval:judge
+        env:
+          DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+      - name: Faithfulness of the briefs (LLM-as-judge)
+        if: always()
+        run: npm run eval:faith
+        env:
+          DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
       - name: Scorecard
         if: always()
         run: |
           if [ -f evals/report.md ]; then cat evals/report.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f evals/dedup-report.md ]; then cat evals/dedup-report.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f evals/ask-report.md ]; then cat evals/ask-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f evals/judge-report.md ]; then cat evals/judge-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f evals/faithfulness-report.md ]; then cat evals/faithfulness-report.md >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Record in the eval history
         if: always()
         run: npx tsx evals/publish.ts
@@ -67,4 +91,6 @@ jobs:
             evals/results.json
             evals/dedup-report.md
             evals/ask-report.md
+            evals/judge-report.md
+            evals/faithfulness-report.md
           if-no-files-found: ignore
