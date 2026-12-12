@@ -33,7 +33,10 @@ const metric = (s: RunSummary, name: string) => s.enrich.metrics.find((m) => m.n
 const frac = (x: { hits?: number; pass?: number; total: number }) => `${x.hits ?? x.pass}/${x.total}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-export const TOLERANCE = { enrichCases: 2, fallbackCases: 1, dedupF1: 0.05, ragAnswerable: 1, ragGrounded: 0.9, faithDrop: 0.05, contradictedRise: 1 };
+export const TOLERANCE = { enrichCases: 2, fallbackCases: 1, dedupF1: 0.05, ragAnswerable: 1, ragGrounded: 0.9, faithDrop: 0.08, contradictedRise: 1 };
+// faithDrop: each gate run re-writes the briefs, and the writer alone moved faithfulness 5 pts on
+// PR #38 (96% vs 91%, same model on both sides); the judge itself re-scored the same briefs 95% / 95%
+// (eval run 2026-12-12). 8 pts ≈ 1.5x the measured spread. Contradicted claims stayed 0 in every run.
 
 function faithRows(base: RunSummary, pr: RunSummary): GateRow[] {
   if (!pr.faith) return [];

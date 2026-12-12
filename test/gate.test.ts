@@ -89,6 +89,7 @@ describe("eval gate: faithfulness", () => {
 
   it("blocks a drop in faithfulness or new contradictions", () => {
     expect(failed(withFaith(0.95, 0), withFaith(0.92, 1))).toEqual([]);
+    expect(failed(withFaith(0.95, 0), withFaith(0.88, 0))).toEqual([]);
     expect(failed(withFaith(0.95, 0), withFaith(0.85, 0))).toEqual(["Faithfulness: claims backed by the source"]);
     expect(failed(withFaith(0.95, 0), withFaith(0.95, 2))).toEqual(["Faithfulness: contradicted claims"]);
   });

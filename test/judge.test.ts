@@ -53,6 +53,7 @@ describe("faithfulness judge", () => {
   it("wraps both texts as data", () => {
     const [sys, user] = buildJudgeMessages(input);
     expect(sys!.content).toMatch(/DATA/);
+    expect(sys!.content).toMatch(/title is part of the SOURCE/);
     expect(user!.content).toContain("<source>");
     expect(user!.content).toContain("<brief>");
     expect(user!.content).toContain("- Compile times improved");
