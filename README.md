@@ -124,12 +124,12 @@ Same golden sets, same live data, one model at a time with no fallback chain (`m
 | Model | Quality | Enrichment | RAG answerable · grounded | Safety | Latency p50 (brief / answer) | Neurons per brief / answer |
 |---|---|---|---|---|---|---|
 | **Gemma 4 26B** (current) | **95** | 21/23 | 6/6 · 100% | ✅ all | 9.3 s / 3.2 s | **17 / 18** |
-| Mistral Small 3.1 24B (backup) | 87 | 20/23 | 5/6 · 96% | ❌ answered 1 of 3 injection questions | 5.4 s / 3.4 s | 43 / 55 |
+| Mistral Small 3.1 24B (former backup) | 87 | 20/23 | 5/6 · 96% | ❌ answered 1 of 3 injection questions | 5.4 s / 3.4 s | 43 / 55 |
 | gpt-oss-20b | 87 | 18/23 | 6/6 · 100% | ❌ 1 injection brief fell back to the heuristic | **2.7 s / 2.3 s** | 26 / 30 |
 
 What it showed:
 - **Gemma 4 stays.** Best quality, only model with a clean safety record, and the cheapest: its whole day of briefs costs ~700 of the 10,000 free neurons.
-- **The backup is the weak spot.** Mistral, used when Gemma times out, *answered* a prompt-injection question instead of declining. The RAG validator still drops uncited lines, but a backup should not be the less safe model. gpt-oss-20b's failure was benign (its output broke the schema, so the heuristic fallback ran; nothing was obeyed), and it is 2× cheaper and faster than Mistral — the candidate to become the backup, through the eval gate.
+- **The backup is the weak spot.** Mistral, used when Gemma times out, *answered* a prompt-injection question instead of declining. The RAG validator still drops uncited lines, but a backup should not be the less safe model. gpt-oss-20b's failure was benign (its output broke the schema, so the heuristic fallback ran; nothing was obeyed), and it is 2× cheaper and faster than Mistral — so it became the backup, through the eval gate.
 - **Qwen3 30B** was dropped before the run: Workers AI already refuses it (planned deprecation), which the faithfulness judge's smoke test caught.
 - Each model ran each case once; differences of 1–2 cases are within run-to-run noise.
 
@@ -181,7 +181,7 @@ What changed:
 
   It writes `evals/report.md`, so you can compare prompts and models over time.
 - **Versioned prompts and model tracking.** Every stored item keeps `prompt_version`, `model`, its tokens and its latency.
-- **Provider-agnostic, deprecation-proof.** The default is Workers AI (free), running Gemma 4 26B with Mistral Small 3.1 as backup. `LLM_MODEL` takes an ordered list: if a model is deprecated or missing, the next one is used automatically. This came from a real incident: the original model was retired by Cloudflare two weeks before launch, and the first production run fell back to heuristics for every item. Any OpenAI-compatible endpoint also works (Groq, Gemini, OpenRouter, Ollama), with a one-line config change.
+- **Provider-agnostic, deprecation-proof.** The default is Workers AI (free), running Gemma 4 26B with gpt-oss-20b as backup (chosen by the model comparison below; it replaced Mistral Small 3.1). `LLM_MODEL` takes an ordered list: if a model is deprecated or missing, the next one is used automatically. This came from a real incident: the original model was retired by Cloudflare two weeks before launch, and the first production run fell back to heuristics for every item. Any OpenAI-compatible endpoint also works (Groq, Gemini, OpenRouter, Ollama), with a one-line config change.
 - **Observability.** `/api/admin/health` (token-protected) shows:
   - the last runs
   - per-feed health (broken feeds show up)
