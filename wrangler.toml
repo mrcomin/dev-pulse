@@ -40,7 +40,9 @@ migrations_dir = "migrations"
 # workers-ai (default, free) | openai-compatible (Groq, Gemini OpenAI endpoint, OpenRouter, Ollama...)
 LLM_PROVIDER = "workers-ai"
 # Comma-separated: if a model is deprecated or missing, the next one is used.
-LLM_MODEL = "@cf/google/gemma-4-26b-a4b-it,@cf/mistralai/mistral-small-3.1-24b-instruct"
+# Backup chosen by eval (README "Model comparison"): Mistral Small 3.1 answered a prompt-injection
+# question; gpt-oss-20b failed safely, at half the cost and twice the speed.
+LLM_MODEL = "@cf/google/gemma-4-26b-a4b-it,@cf/openai/gpt-oss-20b"
 # Only used when LLM_PROVIDER = "openai-compatible", e.g. https://api.groq.com/openai/v1
 LLM_BASE_URL = ""
 # Max items sent to the LLM per cron step

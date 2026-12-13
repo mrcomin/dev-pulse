@@ -37,7 +37,7 @@ jobs:
           node scripts/ai-usage.mjs --markdown >> "$GITHUB_STEP_SUMMARY" || true
           node scripts/ai-usage.mjs --post https://dev-pulse.mrclab.workers.dev || true
           # Leaves room for the daily 07:00 pipeline; fails here instead of starving it.
-          node scripts/ai-usage.mjs --need 2500 || { echo "::error::Not enough Workers AI quota in the last 24 h for this run (~2500 neurons). Run it again later."; exit 1; }
+          node scripts/ai-usage.mjs --need 3000 || { echo "::error::Not enough Workers AI quota in the last 24 h for this run (~3000 neurons). Run it again later."; exit 1; }
       - name: Run evals
         run: npm run eval
         env:
@@ -65,6 +65,16 @@ jobs:
       - name: Faithfulness of the briefs (LLM-as-judge)
         if: always()
         run: npm run eval:faith
+        env:
+          DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+      - name: Judge noise (the same briefs judged a second time)
+        if: always()
+        run: |
+          [ -f evals/results.json ] || exit 0
+          mkdir -p evals/out/rerun && cp evals/results.json evals/out/rerun/
+          EVAL_OUT=evals/out/rerun npm run eval:faith
+          npx tsx evals/judge-noise.ts evals evals/out/rerun >> "$GITHUB_STEP_SUMMARY"
         env:
           DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}

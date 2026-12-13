@@ -35,7 +35,7 @@ export interface LlmClient {
   chat(messages: ChatMessage[], opts?: { maxTokens?: number; temperature?: number }): Promise<LlmResult>;
 }
 
-export const DEFAULT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
+export const DEFAULT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-20b"];
 
 /** The model no longer exists / was deprecated: try the next one. */
 export function isModelGone(message: string): boolean {

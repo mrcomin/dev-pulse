@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLlm, extractText, isModelGone, isRetryLater, parseModels, RetryLaterError } from "../src/llm";
+import { createLlm, DEFAULT_MODELS, extractText, isModelGone, isRetryLater, parseModels, RetryLaterError } from "../src/llm";
 import { enrichItem } from "../src/enrich";
 import { Budget, stepForMinute } from "../src/pipeline";
 
@@ -59,6 +59,24 @@ describe("model fallback", () => {
     // Mistral rejects chat_template_kwargs (error 8007): found by the production evals.
     expect(seen["@cf/mistralai/mistral-small-3.1-24b-instruct"]).not.toHaveProperty("chat_template_kwargs");
     expect(seen["@cf/mistralai/mistral-small-3.1-24b-instruct"]).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("talks to gpt-oss (the backup) in the Responses API shape, with low reasoning effort", async () => {
+    let seen: Record<string, unknown> = {};
+    const ai = {
+      run: async (_m: string, i: Record<string, unknown>) => (
+        (seen = i), { output: [{ type: "reasoning", content: [{ text: "…" }] }, { type: "message", content: [{ text: '{"ok":true}' }] }], usage: { input_tokens: 10, output_tokens: 5 } }
+      ),
+    } as unknown as Ai;
+    const res = await createLlm({ AI: ai, LLM_MODEL: "@cf/openai/gpt-oss-20b" }).chat([{ role: "user", content: "hi" }], { maxTokens: 300 });
+    expect(seen).toMatchObject({ input: [{ role: "user", content: "hi" }], max_output_tokens: 300, reasoning: { effort: "low" } });
+    expect(seen).not.toHaveProperty("messages");
+    expect(res.text).toBe('{"ok":true}');
+    expect([res.inputTokens, res.outputTokens]).toEqual([10, 5]);
+  });
+
+  it("uses Gemma first and gpt-oss as the backup by default", () => {
+    expect(DEFAULT_MODELS).toEqual(["@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-20b"]);
   });
 
   it("fails when every model is gone", async () => {
