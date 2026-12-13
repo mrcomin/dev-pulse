@@ -78,13 +78,17 @@ Rules:
 - "importance" 1-5 for a working engineer: 5 = major release, breaking change or critical security fix;
   3 = useful new feature; 1 = minor patch, marketing or event announcement.
 - "relevant": false for job posts, webinars/events, sponsorship or pure marketing with no technical content.
-- "summary": 1-2 sentences, what this is and why it matters.
-- "points": 3 to 5 short bullet points with the most important concrete facts (what changed, versions,
-  new APIs, numbers, dates). Use 2 only if the item is very short.
+- "summary": 1-2 sentences: what changed and who it is for. Report, do not judge: no evaluative words
+  ("significant", "major shift", "game-changing", "powerful") unless the item itself says so.
+- "points": 2 to 5 short bullet points, each one a concrete fact stated in the item (what changed, versions,
+  new APIs, numbers, dates). Fewer points are better than padding: never add a generic point such as
+  "various improvements" or "updates across the ecosystem". A short item gets 2 points.
 - "impact": one or two sentences on who is affected and what they should do (upgrade, migrate, try it, nothing).
 - Write everything in your own words: do NOT copy sentences from the source, no quotes longer than a few words.
 - Never invent facts, versions or numbers that are not in the item. Keep product names, versions and code
   identifiers untranslated. The *_pt fields must be in Brazilian Portuguese, the *_en fields in English.
+- Before replying, check the summary and every point against the item: each claim must be traceable to the
+  item text. Delete any claim that is not.
 - Reply with a single JSON object and nothing else.
 
 Areas and tech ids:
