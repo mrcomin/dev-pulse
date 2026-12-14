@@ -1,5 +1,5 @@
 /** Kept apart from judge.ts so the eval scripts (Node) can import it without the Worker types. */
-export const JUDGE_VERSION = "judge-v1";
+export const JUDGE_VERSION = "judge-v2"; // v2: the title counts as source (false alarm on j07)
 /**
  * Different family from the writer (Gemma 4, Google), so the judge does not share its blind spots.
  * gpt-oss-20b (OpenAI): ~14 neurons per brief. Qwen3 30B was the first choice, but Workers AI
