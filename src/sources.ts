@@ -71,13 +71,23 @@ export const SOURCES: Source[] = [
 
   // AI
   { id: "hf-blog", name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", area: "ai", techs: ["huggingface", "llms"] },
-  { id: "openai-news", name: "OpenAI News", url: "https://openai.com/news/rss.xml", area: "ai", techs: ["llms"] },
-  { id: "google-ai", name: "Google AI Blog", url: "https://blog.google/technology/ai/rss/", area: "ai", techs: ["llms"] },
+  { id: "openai-news", name: "OpenAI News", url: "https://openai.com/news/rss.xml", area: "ai", techs: ["openai", "llms"] },
+  { id: "google-ai", name: "Google AI Blog", url: "https://blog.google/technology/ai/rss/", area: "ai", techs: ["gemini", "llms"] },
   { id: "langchain-releases", name: "LangChain releases", url: gh("langchain-ai/langchain"), area: "ai", techs: ["langchain", "agents"] },
   { id: "ollama-releases", name: "Ollama releases", url: gh("ollama/ollama"), area: "ai", techs: ["ollama"] },
   { id: "pytorch-releases", name: "PyTorch releases", url: gh("pytorch/pytorch"), area: "ai", techs: ["pytorch"] },
   { id: "llamaindex-releases", name: "LlamaIndex releases", url: gh("run-llama/llama_index"), area: "ai", techs: ["rag"] },
-  { id: "openai-agents-releases", name: "OpenAI Agents SDK releases", url: gh("openai/openai-agents-python"), area: "ai", techs: ["agents"] },
+  { id: "openai-agents-releases", name: "OpenAI Agents SDK releases", url: gh("openai/openai-agents-python"), area: "ai", techs: ["openai", "agents"] },
+  // AI labs: model/API news and official SDKs (where API changes, new models and deprecations show up).
+  { id: "anthropic-sdk", name: "Anthropic SDK (Claude API) releases", url: gh("anthropics/anthropic-sdk-python"), area: "ai", techs: ["claude", "llms"] },
+  { id: "claude-code-releases", name: "Claude Code releases", url: gh("anthropics/claude-code"), area: "ai", techs: ["claude", "agents"] },
+  { id: "openai-sdk", name: "OpenAI SDK releases", url: gh("openai/openai-python"), area: "ai", techs: ["openai", "llms"] },
+  { id: "gemini-sdk", name: "Google Gen AI SDK (Gemini API) releases", url: gh("googleapis/python-genai"), area: "ai", techs: ["gemini", "llms"] },
+  { id: "deepmind-blog", name: "Google DeepMind Blog", url: "https://deepmind.google/blog/rss.xml", area: "ai", techs: ["gemini", "llms"] },
+  { id: "llama-stack-releases", name: "Llama Stack releases", url: gh("meta-llama/llama-stack"), area: "ai", techs: ["llama", "llms"] },
+  { id: "mistral-sdk", name: "Mistral SDK releases", url: gh("mistralai/client-python"), area: "ai", techs: ["mistral", "llms"] },
+  { id: "nvidia-dev-blog", name: "NVIDIA Technical Blog", url: "https://developer.nvidia.com/blog/feed", area: "ai", techs: ["nvidia-ai"] },
+  { id: "azure-ai-foundry", name: "Azure AI Foundry Blog", url: "https://devblogs.microsoft.com/foundry/feed/", area: "ai", techs: ["azure-ai", "llms"] },
   { id: "mcp-blog", name: "Model Context Protocol Blog", url: "https://blog.modelcontextprotocol.io/index.xml", area: "ai", techs: ["agents"] },
 
   // DevOps / Cloud

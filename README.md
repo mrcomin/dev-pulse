@@ -2,7 +2,7 @@
 
 **A daily AI agent that reads official tech sources and turns them into a personalized, bilingual (PT-BR / EN) feed. It covers backend, frontend, mobile, databases, data, QA, AI, DevOps and security.**
 
-Twice a day, at 07:00 and 19:00 (São Paulo), the agent checks 56 official feeds: language blogs, release notes and changelogs. An LLM classifies each new item by area, technology, type and importance, and writes a short summary in Portuguese and in English.
+Twice a day, at 07:00 and 19:00 (São Paulo), the agent checks 65 official feeds (including the AI labs: Anthropic, OpenAI, Google, Meta, Mistral, NVIDIA and Microsoft): language blogs, release notes and changelogs. An LLM classifies each new item by area, technology, type and importance, and writes a short summary in Portuguese and in English.
 
 The web page has two views:
 
@@ -170,7 +170,7 @@ What changed:
 - **Structured output you can trust.** The model must return JSON that matches a closed taxonomy. The validator (`zod`) fixes small mistakes itself: it drops unknown techs, clamps importance and normalizes casing. It rejects structural errors.
 - **Self-repair, then graceful fallback.** When the output is invalid, the model sees its own answer and the validation error, then gets one more try. If that fails too, a heuristic classifier takes over, so no item is lost. Every item records which path produced it (`llm`, `llm-repaired` or `fallback`).
 - **Prompt-injection hardening.** Feed content is untrusted. It is delimited and declared as data, and the output is schema-constrained. URLs always come from the feed and never from the model. One eval case is an injection attempt.
-- **Evals.** 23 labeled cases scored on 12 metrics, including output language, brief completeness, links in AI text and injection resistance. They run against production with one click (Actions → eval); see the scorecard above. The harness (`npm run eval`) reports:
+- **Evals.** 25 labeled cases scored on 12 metrics, including output language, brief completeness, links in AI text and injection resistance. They run against production with one click (Actions → eval); see the scorecard above. The harness (`npm run eval`) reports:
   - area and kind accuracy
   - tech recall
   - relevance-filter accuracy

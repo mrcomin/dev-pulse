@@ -34,6 +34,8 @@ const cases: Case[] = readFileSync(new URL("./golden.jsonl", import.meta.url), "
   .filter((l) => l.trim())
   .map((l) => JSON.parse(l));
 
+class UnsupportedCase extends Error {}
+
 async function enrich(c: Case): Promise<Outcome> {
   const body = JSON.stringify({
     title: c.title, snippet: c.snippet, sourceName: c.sourceName,
@@ -47,7 +49,11 @@ async function enrich(c: Case): Promise<Outcome> {
       signal: AbortSignal.timeout(150_000),
     });
     if (res.ok) return (await res.json()) as Outcome;
-    if (attempt >= 2 || res.status < 500) throw new Error(`${c.id}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+    const text = (await res.text()).slice(0, 300);
+    // A case written for a newer taxonomy (a PR that adds techs or areas) is rejected by an older
+    // deployment: skip it on that side instead of aborting the whole run.
+    if (res.status === 400 && /hint(Techs|Area)/.test(text)) throw new UnsupportedCase(c.id);
+    if (attempt >= 2 || res.status < 500) throw new Error(`${c.id}: HTTP ${res.status} ${text.slice(0, 200)}`);
   }
 }
 
@@ -57,12 +63,21 @@ const results: CaseResult[] = new Array(cases.length);
 const briefs: { id: string; title: string; snippet: string; summary: string; points: string[]; fallback: boolean }[] = new Array(cases.length);
 let model = "";
 let next = 0;
+const skipped: string[] = [];
 await Promise.all(
   Array.from({ length: Math.max(1, CONCURRENCY) }, async () => {
     while (next < cases.length) {
       const i = next++;
       const c = cases[i]!;
-      const o = await enrich(c);
+      let o: Outcome;
+      try {
+        o = await enrich(c);
+      } catch (e) {
+        if (!(e instanceof UnsupportedCase)) throw e;
+        skipped.push(c.id);
+        process.stdout.write("s");
+        continue;
+      }
       if (o.model) model = o.model;
       results[i] = scoreCase(c, o);
       briefs[i] = { id: c.id, title: c.title, snippet: c.snippet, summary: o.enrichment.summary_en, points: o.enrichment.points_en ?? [], fallback: o.source === "fallback" };
@@ -71,8 +86,12 @@ await Promise.all(
   }),
 );
 
-const summary = summarize(results);
-const report = renderReport(summary, results, {
+// Skipped cases leave holes in the case-ordered arrays.
+const evaluated = results.filter(Boolean);
+const evaluatedBriefs = briefs.filter(Boolean);
+if (skipped.length) console.log(`\nSkipped (not supported by this deployment's taxonomy): ${skipped.join(", ")}`);
+const summary = summarize(evaluated);
+const report = renderReport(summary, evaluated, {
   date: new Date().toISOString().slice(0, 10),
   model: model || "unknown",
   promptVersion: PROMPT_VERSION,
@@ -81,6 +100,6 @@ const report = renderReport(summary, results, {
 writeFileSync(`${OUT}report.md`, report);
 writeFileSync(
   `${OUT}results.json`,
-  JSON.stringify({ date: new Date().toISOString(), model, promptVersion: PROMPT_VERSION, summary, results, briefs }, null, 2) + "\n",
+  JSON.stringify({ date: new Date().toISOString(), model, promptVersion: PROMPT_VERSION, summary, results: evaluated, briefs: evaluatedBriefs, skipped }, null, 2) + "\n",
 );
 console.log(`\n\n${report}`);
