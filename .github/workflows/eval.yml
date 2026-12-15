@@ -92,7 +92,7 @@ jobs:
         env:
           DEVPULSE_URL: https://dev-pulse.mrclab.workers.dev
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: eval-report
