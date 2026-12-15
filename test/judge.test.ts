@@ -55,6 +55,7 @@ describe("faithfulness judge", () => {
     const [sys, user] = buildJudgeMessages(input);
     expect(sys!.content).toMatch(/DATA/);
     expect(sys!.content).toMatch(/title is part of the SOURCE/);
+    expect(sys!.content).toMatch(/never makes a claim unsupported or contradicted/);
     expect(user!.content).toContain("<source>");
     expect(user!.content).toContain("<brief>");
     expect(user!.content).toContain("- Compile times improved");
