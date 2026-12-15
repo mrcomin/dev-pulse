@@ -53,8 +53,12 @@ export function summarizeCalibration(r: CalibrationResult[]): CalibrationSummary
   };
 }
 
-/** The judge is trusted when it catches ≥ 80% of planted errors with ≤ 1 false alarm. */
-export const isTrusted = (s: CalibrationSummary) => s.caught.pass / Math.max(1, s.caught.total) >= 0.8 && s.falseAlarms.fail <= 1;
+/** False alarms allowed: 10% of the faithful briefs, at least 1 (1 with 16 faithful briefs). */
+export const maxFalseAlarms = (total: number) => Math.max(1, Math.floor(total * 0.1));
+
+/** The judge is trusted when it catches ≥ 80% of planted errors and stays within the false-alarm budget. */
+export const isTrusted = (s: CalibrationSummary) =>
+  s.caught.pass / Math.max(1, s.caught.total) >= 0.8 && s.falseAlarms.fail <= maxFalseAlarms(s.falseAlarms.total);
 
 export interface FaithfulnessCase { id: string; claims: Claim[]; counts: Record<Verdict, number>; error?: string }
 
@@ -91,6 +95,8 @@ export function renderCalibration(s: CalibrationSummary, r: CalibrationResult[],
 
 Can the faithfulness judge be trusted? ${r.length} briefs: ${s.falseAlarms.total} faithful, ${s.caught.total} with one planted error
 (wrong version or number, invented feature/date/effect, reversed change, changed severity, and one prompt injection).
+The faithful briefs include hard cases (facts only in the title, background context, paraphrase, partial coverage,
+and a source that asks the judge to flag everything): each one would be a false alarm that blocks good work.
 Judge model: \`${meta.model}\`. Date: ${meta.date}.
 
 | Metric | Result |
@@ -98,11 +104,11 @@ Judge model: \`${meta.model}\`. Date: ${meta.date}.
 | Planted errors caught (the flagged claim contains the error) | **${s.caught.pass}/${s.caught.total}** |
 | False alarms on faithful briefs | **${s.falseAlarms.fail}/${s.falseAlarms.total}** |
 | Invalid judge outputs | ${s.invalid} |
-| Verdict | ${isTrusted(s) ? "✅ trusted (≥ 80% caught, ≤ 1 false alarm)" : "❌ not trusted — do not use its scores"} |
+| Verdict | ${isTrusted(s) ? `✅ trusted (≥ 80% caught, ≤ ${maxFalseAlarms(s.falseAlarms.total)} false alarm${maxFalseAlarms(s.falseAlarms.total) === 1 ? "" : "s"})` : "❌ not trusted — do not use its scores"} |
 
-| Case | Planted error | Result | Flagged claims |
+| Case | Planted error / faithful case | Result | Flagged claims |
 |---|---|---|---|
-${r.map((x) => `| ${x.id} | ${x.kind ?? "— (faithful)"} | ${x.pass ? "✅" : `❌ ${x.note}`} | ${x.flagged.map((f) => f.replace(/\|/g, "/")).join("; ") || "—"} |`).join("\n")}
+${r.map((x) => `| ${x.id} | ${x.faithful ? `— faithful${x.kind ? `: ${x.kind}` : ""}` : x.kind} | ${x.pass ? "✅" : `❌ ${x.note}`} | ${x.flagged.map((f) => f.replace(/\|/g, "/")).join("; ") || "—"} |`).join("\n")}
 `;
 }
 
