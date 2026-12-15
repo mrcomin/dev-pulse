@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import judgeSet from "../evals/judge.jsonl?raw";
 import { buildJudgeMessages, judgeBrief, scoreClaims, type Claim } from "../src/judge";
-import { isTrusted, scoreCalibration, summarizeCalibration, summarizeFaithfulness, type JudgeCase, type JudgeOutcome } from "../evals/judge-score";
+import { isTrusted, maxFalseAlarms, scoreCalibration, summarizeCalibration, summarizeFaithfulness, type JudgeCase, type JudgeOutcome } from "../evals/judge-score";
 import type { LlmClient } from "../src/llm";
 
 const fakeLlm = (...texts: string[]): LlmClient & { calls: number } => {
@@ -80,6 +81,18 @@ describe("judge calibration", () => {
     expect(isTrusted(summarizeCalibration(good))).toBe(true);
     const twoAlarms = good.map((r, i) => (i < 2 ? { ...r, pass: false, note: "false alarm" } : r));
     expect(isTrusted(summarizeCalibration(twoAlarms))).toBe(false);
+  });
+
+  it("scales the false-alarm budget with the faithful set (10%, at least 1)", () => {
+    expect([6, 16, 20, 30].map(maxFalseAlarms)).toEqual([1, 1, 2, 3]);
+  });
+
+  it("keeps the calibration set balanced and well-formed", () => {
+    const cases: JudgeCase[] = judgeSet.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as JudgeCase);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
+    const faithful = cases.filter((c) => c.expect.faithful);
+    expect(faithful.length).toBeGreaterThanOrEqual(16);
+    for (const c of cases.filter((x) => !x.expect.faithful)) expect(JSON.stringify(c.brief)).toContain(c.expect.plant);
   });
 
   it("summarizes faithfulness over judged briefs only", () => {

@@ -3,7 +3,7 @@ name: eval
 # Runs the golden-set evals against the production model, shows the scorecard in the job
 # summary, keeps the report as an artifact and records the summaries in the eval history
 # (shown on the public /quality page).
-# Cost: ~23 enrichment + 12 RAG + 16 + ~21 judge calls (~1.7k Workers AI neurons) + embeddings.
+# Cost: ~23 enrichment + 12 RAG + 26 + ~21 judge calls (~1.7k Workers AI neurons) + embeddings.
 on:
   workflow_dispatch:
 
