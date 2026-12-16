@@ -173,11 +173,10 @@ function card(item, { featured = false, marks = [] } = {}) {
   node.dataset.kind = item.kind;
   if (featured) node.classList.add("featured");
 
-  $(".area-icon", node).textContent = AREA_ICONS[item.area] ?? "•";
   $(".area-name", node).textContent = areaName(item.area);
   $(".kind", node).textContent = t().kinds[item.kind] ?? item.kind;
   const imp = $(".badge-imp", node);
-  if (item.importance >= 4) imp.textContent = `🔥 ${t().important}`;
+  if (item.importance >= 4) imp.textContent = t().important;
   else imp.remove();
 
   const title = $("h3 a", node);
@@ -229,6 +228,16 @@ function dayGroups(items) {
   return frag;
 }
 
+/** The latest scheduled run, 07:00 or 19:00 in São Paulo (UTC-3, no DST), shown as the feed's edition. */
+function editionStamp(now = new Date()) {
+  const brt = new Date(now.getTime() - 3 * 3600_000);
+  const h = brt.getUTCHours();
+  if (h < 7) brt.setUTCDate(brt.getUTCDate() - 1);
+  const time = h >= 7 && h < 19 ? "07:00" : "19:00";
+  const date = new Intl.DateTimeFormat(state.lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(brt);
+  return t().edition(time, date);
+}
+
 // ---------- views ----------
 function renderHome(root) {
   const items = [...state.items].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
@@ -237,6 +246,7 @@ function renderHome(root) {
 
   root.append(
     el("section", { className: "hero" },
+      el("div", { className: "edition", textContent: editionStamp() }),
       el("h1", { textContent: t().heroTitle(items.length, activeAreas.length) }),
       el("p", { textContent: t().heroSub(state.view.days) }),
     ),
@@ -251,7 +261,7 @@ function renderHome(root) {
   // Area chips: "All" is the default — the home page is unfiltered unless you tap one.
   const chips = el("div", { className: "chips", role: "toolbar" });
   const chip = (id, label, n, icon) => {
-    const b = el("button", { type: "button", className: "chip" }, icon ? el("span", { textContent: icon, ariaHidden: "true" }) : null, el("span", { textContent: label }), el("b", { textContent: String(n) }));
+    const b = el("button", { type: "button", className: "chip" }, icon ? el("span", { className: "dot", ariaHidden: "true" }) : null, el("span", { textContent: label }), el("b", { textContent: String(n) }));
     b.dataset.area = id;
     b.setAttribute("aria-pressed", String(state.homeArea === id));
     b.addEventListener("click", () => {
@@ -261,7 +271,7 @@ function renderHome(root) {
     return b;
   };
   chips.append(chip("all", t().allAreas, items.length));
-  activeAreas.forEach((a) => chips.append(chip(a.id, a.name[state.lang], counts[a.id], AREA_ICONS[a.id])));
+  activeAreas.forEach((a) => chips.append(chip(a.id, a.name[state.lang], counts[a.id], true)));
   root.append(chips);
   // Phone layout only: bring the selected chip into view by scrolling the chip row itself.
   // (scrollIntoView would also scroll the page, which shifted the whole layout sideways.)
@@ -284,7 +294,7 @@ function renderHome(root) {
     root.append(sectionHead(t().latest, items.length), dayGroups(items.filter((i) => !topIds.has(i.id))));
   } else {
     const list = items.filter((i) => i.area === state.homeArea);
-    root.append(sectionHead(`${AREA_ICONS[state.homeArea] ?? ""} ${areaName(state.homeArea)}`, list.length), dayGroups(list));
+    root.append(sectionHead(areaName(state.homeArea), list.length), dayGroups(list));
   }
 }
 
@@ -357,7 +367,7 @@ function renderForYou(root) {
   if (!state.prefs) {
     root.append(
       el("section", { className: "setup" },
-        el("div", { className: "setup-icons", ariaHidden: "true", textContent: Object.values(AREA_ICONS).join(" ") }),
+        el("div", { className: "setup-icons", ariaHidden: "true" }, ...Object.keys(AREA_ICONS).map((id) => { const d = el("span", { className: "dot" }); d.dataset.area = id; return d; })),
         el("h1", { textContent: t().setupTitle }),
         el("p", { textContent: t().setupText }),
         Object.assign(el("button", { type: "button", className: "btn-primary", textContent: t().setupCta }), { onclick: openPrefs }),
@@ -369,7 +379,7 @@ function renderForYou(root) {
   const editBtn = el("button", { type: "button", className: "ghost-btn", textContent: `✎ ${t().edit}` });
   editBtn.addEventListener("click", openPrefs);
   const picked = el("div", { className: "picked" },
-    ...state.prefs.areas.map((id) => el("span", { className: "pill", textContent: `${AREA_ICONS[id] ?? ""} ${areaName(id)}` })),
+    ...state.prefs.areas.map((id) => { const p = el("span", { className: "pill" }, el("span", { className: "dot", ariaHidden: "true" }), el("span", { textContent: areaName(id) })); p.dataset.area = id; return p; }),
     ...state.prefs.favTechs.map((id) => el("span", { className: "pill fav", textContent: `★ ${techName(id)}` })),
     editBtn,
   );
@@ -418,7 +428,7 @@ function renderPrefs() {
     });
     const head = el("label", { className: "pref-head" },
       cb,
-      el("span", { className: "pref-icon", textContent: AREA_ICONS[a.id], ariaHidden: "true" }),
+      el("span", { className: "pref-icon", ariaHidden: "true" }),
       el("span", { className: "pref-name", textContent: a.name[state.lang] }),
       el("small", { textContent: t().favCount(favs) }),
       el("span", { className: "track", ariaHidden: "true" }),
@@ -495,9 +505,9 @@ function renderDetail(root, id) {
   article.dataset.kind = item.kind;
 
   const top = el("div", { className: "card-top" },
-    el("span", { className: "area-tag" }, el("span", { textContent: AREA_ICONS[item.area] ?? "•", ariaHidden: "true" }), el("span", { textContent: areaName(item.area) })),
+    el("span", { className: "area-tag" }, el("span", { className: "area-icon", ariaHidden: "true" }), el("span", { textContent: areaName(item.area) })),
     el("span", { className: "kind", textContent: t().kinds[item.kind] ?? item.kind }),
-    item.importance >= 4 ? el("span", { className: "badge-imp", textContent: `🔥 ${t().important}` }) : null,
+    item.importance >= 4 ? el("span", { className: "badge-imp", textContent: t().important }) : null,
   );
   const meta = el("p", { className: "detail-meta" },
     el("strong", { textContent: item.source }),
@@ -524,7 +534,7 @@ function renderDetail(root, id) {
       ),
     );
     if (impact) {
-      article.append(el("section", { className: "impact" }, el("h2", { textContent: `💡 ${t().impact}` }), el("p", { textContent: impact })));
+      article.append(el("section", { className: "impact" }, el("h2", { textContent: t().impact }), el("p", { textContent: impact })));
     }
   } else {
     article.append(el("p", { className: "note", textContent: t().noBrief }));
