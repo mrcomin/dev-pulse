@@ -1,16 +1,16 @@
 export const LANGS = ["pt-BR", "en"];
 
-/** One emoji per area: quick to recognize, no icon font needed. */
+/** Area ids. Each area is drawn as a small colored dot in CSS ([data-area] sets --c), no emoji. */
 export const AREA_ICONS = {
-  backend: "⚙️",
-  frontend: "🎨",
-  mobile: "📱",
-  database: "🗄️",
-  data: "📊",
-  qa: "🧪",
-  ai: "🤖",
-  devops: "☁️",
-  security: "🛡️",
+  backend: "",
+  frontend: "",
+  mobile: "",
+  database: "",
+  data: "",
+  qa: "",
+  ai: "",
+  devops: "",
+  security: "",
 };
 
 export const STRINGS = {
@@ -24,6 +24,7 @@ export const STRINGS = {
     themeLabel: "Tema",
     themes: { system: "Automático", light: "Claro", dark: "Escuro" },
     heroTitle: (n, a) => `${n} ${n === 1 ? "novidade" : "novidades"} em ${a} ${a === 1 ? "área" : "áreas"}`,
+    edition: (time, date) => `Edição das ${time} · ${date}`,
     heroSub: (d) => `${d === 1 ? "Últimas 24 horas" : `Últimos ${d} dias`} · resumido por IA a partir de fontes oficiais`,
     highlights: "Destaques",
     latest: "Últimas notícias",
@@ -138,6 +139,7 @@ export const STRINGS = {
     themeLabel: "Theme",
     themes: { system: "Auto", light: "Light", dark: "Dark" },
     heroTitle: (n, a) => `${n} ${n === 1 ? "update" : "updates"} across ${a} ${a === 1 ? "area" : "areas"}`,
+    edition: (time, date) => `${time} edition · ${date}`,
     heroSub: (d) => `${d === 1 ? "Last 24 hours" : `Last ${d} days`} · AI-summarized from official sources`,
     highlights: "Highlights",
     latest: "Latest news",

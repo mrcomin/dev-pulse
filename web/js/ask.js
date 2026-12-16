@@ -115,7 +115,7 @@ export function createAsk({ getStrings, getLang, getSuggestions, onUpdate }) {
     const head = document.createElement("div");
     head.className = "ask-head";
     head.append(
-      Object.assign(document.createElement("span"), { className: "ask-badge", textContent: "✨ RAG" }),
+      Object.assign(document.createElement("span"), { className: "ask-badge", textContent: "RAG" }),
       Object.assign(document.createElement("h2"), { textContent: t.title }),
     );
 
