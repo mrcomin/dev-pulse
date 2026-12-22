@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clientNetwork } from "./net";
 import { TECH_IDS } from "./taxonomy";
 
 /**
@@ -45,7 +46,7 @@ export function checkSubmission(body: unknown): Verdict {
   return { ok: true, data: d };
 }
 
-/** HMAC-SHA256 of the client IP, so attempts can be counted without keeping the address. */
+/** HMAC-SHA256 of the client network (src/net.ts), so attempts can be counted without keeping the address. */
 export async function hashIp(ip: string, key: string): Promise<string> {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(`waitlist-ip:${key}`), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(ip));
@@ -73,14 +74,15 @@ export async function handleWaitlist(req: Request, db: D1Database, hmacKey: stri
   if (raw.length > MAX_BODY_BYTES) return respond({ error: "too large" }, 413);
 
   // Rate limit before doing anything else.
-  const ip = req.headers.get("cf-connecting-ip") ?? "unknown";
-  const ipHash = await hashIp(ip, hmacKey);
+  const ipHash = await hashIp(clientNetwork(req), hmacKey);
   const now = new Date();
   const since = new Date(now.getTime() - RATE_LIMIT.windowMs).toISOString();
-  const recent = await db.prepare(`SELECT COUNT(*) AS n FROM form_attempts WHERE ip_hash = ? AND at >= ?`)
-    .bind(ipHash, since).first<{ n: number }>();
-  if ((recent?.n ?? 0) >= RATE_LIMIT.max) return respond({ error: "too many requests" }, 429);
-  await db.prepare(`INSERT INTO form_attempts (ip_hash, at) VALUES (?, ?)`).bind(ipHash, now.toISOString()).run();
+  // Count and insert in one statement: parallel requests can't all pass the check before any is counted.
+  const counted = await db.prepare(
+    `INSERT INTO form_attempts (ip_hash, at)
+     SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM form_attempts WHERE ip_hash = ?1 AND at >= ?3) < ?4`,
+  ).bind(ipHash, now.toISOString(), since, RATE_LIMIT.max).run();
+  if (!counted.meta.changes) return respond({ error: "too many requests" }, 429);
 
   let body: unknown = null;
   try {

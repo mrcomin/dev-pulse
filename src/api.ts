@@ -10,7 +10,8 @@ import { cosine, EMBED_MODEL, readEmbeddings, versionsConflict } from "./dedup";
 import { publicStats, saveEvalRun, saveUsage } from "./stats";
 import { DEFAULT_JUDGE_MODEL, JudgeInput, judgeBrief } from "./judge";
 import { recordHit, visitsReport } from "./visits";
-import { queryTerms, rank, SEARCH_DAYS, toDoc } from "./search";
+import { queryTerms, rank, SEARCH_DAYS, toDoc, type SearchDoc } from "./search";
+import { clientNetwork, withinBurst } from "./net";
 
 /** Headers sent on every API response. */
 const API_HEADERS: Record<string, string> = {
@@ -144,8 +145,29 @@ function toPublicItem(r: ItemRow) {
   };
 }
 
-/** Text search over the last 30 days (src/search.ts), cached at the edge per normalized query. */
-async function searchItems(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+const tooMany = () => json({ error: "rate_limited" }, 429, { "retry-after": "60" });
+
+/**
+ * The searchable text of the month, kept in the isolate's memory for a few minutes. Reading and normalizing
+ * hundreds of stories for every query would cost most of the free plan's CPU time and D1 reads.
+ */
+const CORPUS_TTL_MS = 5 * 60_000;
+let corpus: { db: string; at: number; docs: SearchDoc[] } | null = null;
+
+async function searchCorpus(env: Env, scope: string): Promise<SearchDoc[]> {
+  if (corpus && corpus.db === scope && Date.now() - corpus.at < CORPUS_TTL_MS) return corpus.docs;
+  const since = new Date(Date.now() - SEARCH_DAYS * 86_400_000).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT id, published_at, title_pt, title_en, summary_pt, summary_en, source_name, techs, area
+       FROM items WHERE status IN ('done', 'refresh') AND (cluster_id IS NULL OR cluster_id = id) AND published_at >= ?
+      ORDER BY published_at DESC LIMIT 3000`,
+  ).bind(since).all<Parameters<typeof toDoc>[0]>();
+  corpus = { db: scope, at: Date.now(), docs: results.map(toDoc) };
+  return corpus.docs;
+}
+
+/** Text search over the last 30 days (src/search.ts), cached per normalized query. */
+async function searchItems(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const terms = queryTerms(url.searchParams.get("q") ?? "");
   if (!terms.length) return json({ items: [], terms }, 200, { "cache-control": "public, max-age=300" });
   const key = new Request(`${url.origin}/api/search?q=${encodeURIComponent(terms.join(" "))}`);
@@ -153,13 +175,9 @@ async function searchItems(url: URL, env: Env, ctx: ExecutionContext): Promise<R
   const hit = await cache?.match(key);
   if (hit) return hit;
 
-  const since = new Date(Date.now() - SEARCH_DAYS * 86_400_000).toISOString();
-  const { results } = await env.DB.prepare(
-    `SELECT id, published_at, title_pt, title_en, summary_pt, summary_en, source_name, techs, area
-       FROM items WHERE status IN ('done', 'refresh') AND (cluster_id IS NULL OR cluster_id = id) AND published_at >= ?
-      ORDER BY published_at DESC LIMIT 3000`,
-  ).bind(since).all<Parameters<typeof toDoc>[0]>();
-  const ids = rank(results.map(toDoc), terms);
+  if (!(await withinBurst(env.READ_LIMIT, req))) return tooMany();
+
+  const ids = rank(await searchCorpus(env, url.origin), terms);
 
   let items: ReturnType<typeof toPublicItem>[] = [];
   if (ids.length) {
@@ -246,10 +264,13 @@ async function cachedStats(url: URL, env: Env, ctx: ExecutionContext): Promise<R
 }
 
 /**
- * /api/items is public, so responses are cached at the edge (Cache API, free):
- * repeated requests — or a flood of them — are served without touching D1.
+ * /api/items is public, so responses are cached, in two layers:
+ *  - Workers Cache ([cache] in wrangler.toml) answers a repeated URL without running this code
+ *  - the Cache API below also joins equivalent URLs under one normalized key. Cloudflare only documents it
+ *    as working on custom domains, so on workers.dev the first layer is the one to count on.
+ * Requests that miss both and would read D1 have a per-network burst limit.
  */
-async function cachedItems(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function cachedItems(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const q = parseItemsQuery(url);
   const key = new Request(
     `${url.origin}/api/items?areas=${q.areas.join(",")}&techs=${q.techs.join(",")}&days=${q.days}&limit=${q.limit}`,
@@ -258,6 +279,7 @@ async function cachedItems(url: URL, env: Env, ctx: ExecutionContext): Promise<R
   const hit = await cache?.match(key);
   if (hit) return hit;
 
+  if (!(await withinBurst(env.READ_LIMIT, req))) return tooMany();
   const res = json({ items: await listItems(q, env) }, 200, { "cache-control": "public, max-age=300" });
   if (cache) ctx.waitUntil(cache.put(key, res.clone()));
   return res;
@@ -309,15 +331,20 @@ async function handleAsk(req: Request, env: Env, ctx: ExecutionContext): Promise
   if (hit) return json({ ...JSON.parse(hit.answer), cached: true });
 
   // 2) Limits: per visitor (HMAC of the IP, never stored raw) and a global daily cap that protects the free quota.
-  const ipHash = await hashIp(req.headers.get("cf-connecting-ip") ?? "unknown", env.ADMIN_TOKEN!);
+  const ipHash = await hashIp(clientNetwork(req), env.ADMIN_TOKEN!);
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
   const dayStart = new Date().toISOString().slice(0, 10);
-  const usage = await env.DB.prepare(
-    `SELECT SUM(CASE WHEN ip_hash = ? AND at >= ? THEN 1 ELSE 0 END) AS mine, SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END) AS today FROM ask_usage`,
-  ).bind(ipHash, hourAgo, dayStart).first<{ mine: number | null; today: number | null }>();
-  if ((usage?.mine ?? 0) >= ASK_LIMITS.perIpPerHour) return json({ error: "rate_limited" }, 429);
-  if ((usage?.today ?? 0) >= (Number(env.ASK_DAILY_LIMIT) || ASK_LIMITS.defaultDailyTotal)) return json({ error: "daily_limit" }, 429);
-  await env.DB.prepare(`INSERT INTO ask_usage (ip_hash, at) VALUES (?, ?)`).bind(ipHash, new Date().toISOString()).run();
+  // Checked and counted in one statement, so parallel requests can't slip past either limit.
+  const counted = await env.DB.prepare(
+    `INSERT INTO ask_usage (ip_hash, at)
+     SELECT ?1, ?2
+      WHERE (SELECT COUNT(*) FROM ask_usage WHERE ip_hash = ?1 AND at >= ?3) < ?4
+        AND (SELECT COUNT(*) FROM ask_usage WHERE at >= ?5) < ?6`,
+  ).bind(ipHash, new Date().toISOString(), hourAgo, ASK_LIMITS.perIpPerHour, dayStart, Number(env.ASK_DAILY_LIMIT) || ASK_LIMITS.defaultDailyTotal).run();
+  if (!counted.meta.changes) {
+    const mine = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ask_usage WHERE ip_hash = ? AND at >= ?`).bind(ipHash, hourAgo).first<{ n: number }>();
+    return json({ error: (mine?.n ?? 0) >= ASK_LIMITS.perIpPerHour ? "rate_limited" : "daily_limit" }, 429);
+  }
 
   // 3) Retrieve + generate.
   const result = await answerQuestion(env, createLlm(env), input);
@@ -336,16 +363,21 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
   // ---- public, read-only ----
   if (req.method === "GET" || req.method === "HEAD") {
     if (path === "/api/taxonomy") return json({ areas: AREAS }, 200, { "cache-control": "public, max-age=3600" });
-    if (path === "/api/items") return cachedItems(url, env, ctx);
+    if (path === "/api/items") return cachedItems(req, url, env, ctx);
     if (path.startsWith("/api/items/")) return itemDetail(path.slice("/api/items/".length), url, env, ctx);
     if (path === "/api/stats") return cachedStats(url, env, ctx);
-    if (path === "/api/search") return searchItems(url, env, ctx);
+    if (path === "/api/search") return searchItems(req, url, env, ctx);
     if (path === "/api/health") {
       // Public view: only "is it alive". Error details stay behind the admin token.
       const last = await env.DB.prepare(`SELECT finished_at, error IS NULL AS ok FROM runs ORDER BY id DESC LIMIT 1`)
         .first<{ finished_at: string | null; ok: number }>();
       return json({ ok: last ? Boolean(last.ok) : null, lastRunAt: last?.finished_at ?? null });
     }
+  }
+
+  // Every public POST writes to D1: stop a burst before it does. A dropped page view needs no error.
+  if (req.method === "POST" && ["/api/ask", "/api/hit", "/api/waitlist"].includes(path) && !(await withinBurst(env.WRITE_LIMIT, req))) {
+    return path === "/api/hit" ? new Response(null, { status: 204, headers: { "cache-control": "no-store" } }) : tooMany();
   }
 
   // ---- public: ask the feed (RAG) ----

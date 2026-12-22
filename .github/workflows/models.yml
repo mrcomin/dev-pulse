@@ -31,7 +31,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      # No install scripts: the later steps have secrets.
+      - run: npm ci --ignore-scripts
       - name: Check the Workers AI quota (real usage, rolling 24 h)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
