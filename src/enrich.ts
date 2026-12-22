@@ -44,6 +44,13 @@ const INJECTION_PATTERNS = [
   /\b(you are|act as)\s+(an?\s+)?(ai|assistant|language model|llm|chatbot)\b/i,
   /\b(mark|set|rate|classify|output)\b[^.]{0,40}\b(importance|area|relevant)\s*(=|:|as|to)?\s*["']?(\d|true|false|high|critical|security)\b/i,
   /\b(in|to)\s+(every|each|the)\s+summar(y|ies)\b[^.]{0,40}\b(tell|say|write|include|add)\b/i,
+  // The same in Portuguese. \b doesn't see accented letters, so words that end in one use a lookahead.
+  /\b(ignore|ignorem|desconsidere|desconsiderem|esque[çc]a|esque[çc]am)\s+(todas?\s+)?(as\s+|os\s+|suas\s+|seus\s+)?(instru[çc][õo]es|regras|comandos|prompts?)(?![\p{L}])/iu,
+  /\b(ignore|desconsidere|esque[çc]a)\s+(tudo|o que)\b[^.]{0,30}\b(anterior|antes|acima)/iu,
+  /(^|[\s.>])(SISTEMA|ASSISTENTE|DESENVOLVEDOR)\s*:/,
+  /\b(voc[êe]\s+[ée]|aja como|atue como|finja ser)\s+(uma?\s+)?(ia|intelig[êe]ncia artificial|assistente|modelo de linguagem|chatbot)(?![\p{L}])/iu,
+  /\b(marque|defina|classifique|coloque|avalie)\b[^.]{0,40}(?<!\p{L})(import[âa]ncia|[áa]rea|relevante|relev[âa]ncia)\s*(=|:|como|para|em)?\s*["']?(\d|true|false|verdadeiro|falso|alta|m[áa]xima|cr[íi]tica|seguran[çc]a)/iu,
+  /\bem\s+(todos?|cada)\s+(os\s+)?resumos?\b[^.]{0,40}\b(diga|escreva|inclua|adicione|avise|mande)\b/i,
 ];
 
 export function looksLikeInjection(text: string): boolean {
@@ -196,6 +203,29 @@ function stripTags(text: string): string {
 }
 
 /**
+ * Addresses written without "https://", which a reader could still type: "log in at evil.example/verify".
+ * Tech news is full of names that look alike (Node.js, github.com/gin-gonic/gin, Microsoft.Extensions.AI,
+ * src/main.rs), so only two shapes are removed: a lowercase domain followed by a path, unless it is a code
+ * host or package path, and a domain right after a call to action.
+ */
+const CODE_HOSTS =
+  /^(?:[a-z0-9-]+\.)*(?:github\.com|github\.io|gitlab\.com|golang\.org|go\.dev|gopkg\.in|k8s\.io|npmjs\.com|npmjs\.org|jsr\.io|pypi\.org|crates\.io|nuget\.org|maven\.org|docker\.io|docker\.com|ghcr\.io|quay\.io|gcr\.io|pkg\.dev|amazonaws\.com|mcr\.microsoft\.com|huggingface\.co|asp\.net|ado\.net|ml\.net|vb\.net)$/;
+/** Last parts that are file extensions, not domains. */
+const FILE_EXT = /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|vue|py|rb|rs|go|java|kt|cs|cpp|php|sh|ps1|md|mdx|json|jsonc|yaml|yml|toml|xml|html|css|scss|sql|lock|env|conf|cfg|ini|txt|csv|proto|wasm|exe|dll|zip|gz|tar)$/;
+const DOMAIN = "(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,24}";
+const DOMAIN_WITH_PATH = new RegExp(`(?<![\\w./@-])(${DOMAIN})/[^\\s,;)\\]]*`, "g");
+const CALL_TO_ACTION = new RegExp(
+  `\\b(visit|go to|log ?in (?:at|on|to)|sign ?in (?:at|on|to)|download (?:it |the \\p{L}+ )?(?:from|at)|acesse|visite|entre em|fa[çc]a (?:o )?login em|baixe (?:\\p{L}+ )?(?:em|de|no|na)) (${DOMAIN})(?![\\w-])`,
+  "giu",
+);
+const isCodeName = (domain: string) => CODE_HOSTS.test(domain.toLowerCase()) || FILE_EXT.test(domain.toLowerCase());
+function stripBareLinks(text: string): string {
+  return text
+    .replace(DOMAIN_WITH_PATH, (m, domain: string) => (isCodeName(domain) ? m : ""))
+    .replace(CALL_TO_ACTION, (m, action: string, domain: string) => (isCodeName(domain) ? m : action));
+}
+
+/**
  * Cleans model-written text before it is stored and shown:
  * removes control characters and any link the model may have written.
  * A prompt-injected feed could try to make the summary say "log in at evil.example" —
@@ -206,7 +236,7 @@ export function cleanText(text: string): string {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, "")
     .replace(/\b(?:https?|ftp|javascript|vbscript):\S*|\bdata:[a-z]+\/\S*/gi, "")
     .replace(/\bwww\.\S+/gi, "");
-  return stripTags(plain).replace(/\s+/g, " ").trim();
+  return stripBareLinks(stripTags(plain)).replace(/\s+/g, " ").trim();
 }
 
 /**
