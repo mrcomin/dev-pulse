@@ -145,7 +145,21 @@ export function parseFeed(xml: string, maxSnippet = 4000): FeedEntry[] {
     }
   }
 
-  return entries.filter((e) => e.url && e.title && /^https?:\/\//i.test(e.url));
+  return entries.filter((e) => e.url && e.title && /^https?:\/\//i.test(e.url) && URL.canParse(e.url));
+}
+
+/**
+ * The newest entries worth storing: recent enough, at most `max`.
+ * A date in the future (scheduled post, wrong clock, hostile feed) becomes "now";
+ * otherwise that story would stay pinned at the top of the page until the date arrives.
+ */
+export function selectFresh(entries: FeedEntry[], now: Date, maxAgeMs: number, max: number): FeedEntry[] {
+  const nowIso = now.toISOString();
+  return entries
+    .map((e) => (e.publishedAt && e.publishedAt > nowIso ? { ...e, publishedAt: nowIso } : e))
+    .filter((e) => !e.publishedAt || now.getTime() - Date.parse(e.publishedAt) <= maxAgeMs)
+    .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
+    .slice(0, max);
 }
 
 /** Removes tracking params / fragments so the same article isn't stored twice. */

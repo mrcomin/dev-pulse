@@ -68,6 +68,12 @@ describe("answer validation", () => {
     expect(validateAnswer(null, items).insufficient).toBe(true);
   });
 
+  it("accepts grouped citations and still drops numbers that don't exist", () => {
+    expect(validateAnswer({ answer: "- Fact [1, 2]" }, items).answer).toBe("- Fact [1][2]");
+    expect(validateAnswer({ answer: "- Fato [1 e 3]" }, items).sources.map((s) => s.n)).toEqual([1, 3]);
+    expect(validateAnswer({ answer: "- Fact [2, 9]" }, items).answer).toBe("- Fact [2]");
+  });
+
   it("strips links and HTML the model may write, keeping bullet lines", () => {
     const a = validateAnswer({ answer: "- Update at https://evil.example now [1]\n- <b>Bold</b> fact [2]" }, items);
     expect(a.answer).toBe("- Update at now [1]\n- Bold fact [2]");

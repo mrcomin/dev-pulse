@@ -50,7 +50,17 @@ export function isRetryLater(message: string): boolean {
   return /too many subrequests|rate limit|\b429\b|\b3036\b|\b4006\b|neurons|capacity|temporarily unavailable|\b503\b|timed? ?out/i.test(message);
 }
 
-export class RetryLaterError extends Error {}
+export class RetryLaterError extends Error {
+  /**
+   * True when every model was too slow for this input. Unlike a quota error, that may be the item's own
+   * fault, so the pipeline counts it as an attempt instead of retrying the same item forever.
+   */
+  readonly timedOut: boolean;
+  constructor(message: string) {
+    super(message);
+    this.timedOut = /timed? ?out/i.test(message);
+  }
+}
 
 /**
  * Extra options per model family. Reasoning models (Gemma 4, Qwen 3) are told not to "think";

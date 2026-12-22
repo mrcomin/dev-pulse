@@ -192,14 +192,6 @@ export async function retrieve(env: RetrievalEnv, question: string, lang: "pt-BR
     for (const r of results) structured.add(r.id);
   }
 
-  // Nothing specific matched: fall back to the most important recent items.
-  if (!semantic.size && !structured.size) {
-    const { results } = await env.DB.prepare(
-      `SELECT id FROM items WHERE ${VISIBLE} AND published_at >= ? ORDER BY importance DESC, published_at DESC LIMIT 8`,
-    ).bind(since).all<{ id: string }>();
-    for (const r of results) structured.add(r.id);
-  }
-
   // Load candidates, keep only visible items inside the window, then rank.
   const ids = [...new Set([...semantic.keys(), ...structured])];
   const rows = new Map<string, Row>();
@@ -212,6 +204,21 @@ export async function retrieve(env: RetrievalEnv, question: string, lang: "pt-BR
   }
   const visibleSemantic = new Map([...semantic].filter(([id]) => rows.has(id)));
   const ranked = mergeHits(visibleSemantic, new Set([...structured].filter((id) => rows.has(id))));
+
+  // The question names no technology or area. "What came out today?" matches the whole month by meaning, and
+  // most of those matches fall outside the day: fill the free places with the most important news of the period.
+  // The same fallback applies when nothing at all was found. These go last, so they never displace a real match.
+  if (!filters.length && ranked.length < MAX_CONTEXT_ITEMS && (days < DEFAULT_WINDOW_DAYS || !ranked.length)) {
+    const { results } = await env.DB.prepare(
+      `SELECT ${COLS} FROM items WHERE ${VISIBLE} AND published_at >= ? ORDER BY importance DESC, published_at DESC LIMIT ?`,
+    ).bind(since, MAX_CONTEXT_ITEMS).all<Row>();
+    for (const r of results) {
+      if (ranked.length >= MAX_CONTEXT_ITEMS) break;
+      if (ranked.includes(r.id)) continue;
+      rows.set(r.id, r);
+      ranked.push(r.id);
+    }
+  }
   const items = ranked.map((id) => toItem(rows.get(id)!, lang, visibleSemantic.get(id) ?? 0.6));
   return { items, understood: { days, techs, areas } };
 }
@@ -271,6 +278,8 @@ export function isLeadIn(line: string, index: number): boolean {
 export function validateAnswer(raw: unknown, items: ContextItem[]): AskAnswer {
   const o = (raw ?? {}) as { answer?: unknown; insufficient?: unknown };
   let text = typeof o.answer === "string" ? o.answer : "";
+  // Models also group citations, "[1, 2]" or "[1 and 3]": same meaning as "[1][2]".
+  text = text.replace(/\[(\d+(?:\s*(?:,|;|&|\band\b|\be\b)\s*\d+)+)\]/gi, (_, list: string) => list.match(/\d+/g)!.map((n) => `[${n}]`).join(""));
   text = text.replace(/\[(\d+)\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= items.length ? m : ""));
   // cleanText collapses newlines; keep line structure for bullets.
   text = text

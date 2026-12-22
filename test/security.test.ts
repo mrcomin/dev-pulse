@@ -85,6 +85,21 @@ describe("model output", () => {
     expect(cleanText("Spark data: faster joins in v4.1")).toBe("Spark data: faster joins in v4.1");
   });
 
+  it("keeps code: generics, components and comparisons", () => {
+    for (const t of [
+      "Adds Span<T> and List<string> to Task<int>",
+      "Result<S, E> and Option<U> are now const",
+      "The <Button> and <dialog> elements get new states",
+      "Fixes loops when a < b and c > d",
+    ]) expect(cleanText(t)).toBe(t);
+  });
+
+  it("still removes active markup, nested or in any case", () => {
+    expect(cleanText("x <SCRIPT>alert(1)</SCRIPT> y")).toBe("x alert(1) y");
+    expect(cleanText("<scr<b>ipt>x</scr</b>ipt>")).toBe("x");
+    expect(cleanText('<A HREF="x">go</a> <img src=x onerror=alert(1)> <x-y onclick="a()">z')).toBe("go z");
+  });
+
   it("applies cleaning during validation", () => {
     const v = validate({
       relevant: true, area: "backend", techs: [], kind: "news", importance: 2,

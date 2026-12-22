@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalUrl, itemId, parseFeed, stripHtml } from "../src/feeds";
+import { canonicalUrl, itemId, parseFeed, selectFresh, stripHtml } from "../src/feeds";
 
 const ATOM = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -60,5 +60,25 @@ describe("urls", () => {
 
   it("stripHtml decodes basic entities", () => {
     expect(stripHtml("a &amp; b&nbsp;<i>c</i>")).toBe("a & b c");
+  });
+});
+
+describe("bad entries", () => {
+  it("drops only the entry with an invalid link, not the whole feed", () => {
+    const xml = `<rss><channel>
+      <item><title>broken</title><link>https://</link></item>
+      <item><title>fine</title><link>https://ok.dev/a</link></item>
+    </channel></rss>`;
+    expect(parseFeed(xml).map((e) => e.title)).toEqual(["fine"]);
+  });
+
+  it("treats a future date as now, drops old entries and keeps the newest", () => {
+    const now = new Date("2026-12-21T10:00:00.000Z");
+    const e = (url: string, publishedAt: string | null) => ({ url, title: url, snippet: "", publishedAt });
+    const out = selectFresh(
+      [e("old", "2026-12-01T00:00:00.000Z"), e("a", "2026-12-20T00:00:00.000Z"), e("future", "2035-01-01T00:00:00.000Z"), e("b", "2026-12-19T00:00:00.000Z")],
+      now, 4 * 86_400_000, 2,
+    );
+    expect(out.map((x) => [x.url, x.publishedAt])).toEqual([["future", now.toISOString()], ["a", "2026-12-20T00:00:00.000Z"]]);
   });
 });
