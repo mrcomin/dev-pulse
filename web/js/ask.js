@@ -1,9 +1,10 @@
 // "Ask the feed": question box + cited answer. Everything is rendered with textContent;
 // citation markers [n] become links to the in-site article page of that source.
 
-const ITEM_HREF = (id) => `#/item/${encodeURIComponent(id)}`;
+import { storyHref } from "./route.js";
 
 export function createAsk({ getStrings, getLang, getSuggestions, onUpdate }) {
+  const ITEM_HREF = (id) => storyHref(id, getLang());
   const state = { question: "", loading: false, result: null, error: null, lastAsked: "" };
   const s = () => getStrings().ask;
 

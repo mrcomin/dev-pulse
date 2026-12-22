@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--head-->
     <title>DevPulse — daily tech news, summarized by AI (PT-BR / EN)</title>
     <meta name="description" content="An AI agent reads 65 official tech sources twice a day and turns them into short bilingual briefs by area and language. Ask the feed questions with cited answers." />
     <link rel="canonical" href="https://dev-pulse.mrclab.workers.dev/" />
@@ -23,6 +24,9 @@
     <meta name="twitter:title" content="DevPulse — daily tech news, summarized by AI" />
     <meta name="twitter:description" content="65 official sources, one bilingual brief per story, twice a day — plus RAG answers with citations." />
     <meta name="twitter:image" content="https://dev-pulse.mrclab.workers.dev/og-v2.png" />
+    <!--/head-->
+    <link rel="alternate" type="application/rss+xml" title="DevPulse (pt-BR)" href="/feed.xml" />
+    <link rel="alternate" type="application/rss+xml" title="DevPulse (en)" href="/en/feed.xml" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232848b8'/%3E%3Cpath d='M5 17h5l3-7 5 13 3-6h6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <script src="/js/theme-init.js"></script>
@@ -78,7 +82,7 @@
 
     <footer class="foot">
       <p data-i18n="footer"></p>
-      <p><a href="#/quality" data-i18n="qualityLink"></a></p>
+      <p><a href="/#/quality" data-i18n="qualityLink"></a> · <a id="rss-link" href="/feed.xml">RSS</a></p>
     </footer>
 
     <dialog id="prefs" aria-labelledby="prefs-title">

@@ -4,6 +4,7 @@ import { createWaitlist } from "./waitlist.js";
 import { createAsk } from "./ask.js";
 import { renderQuality } from "./quality.js";
 import { syncSegs } from "./seg.js";
+import { parseLocation, storyHref } from "./route.js";
 import { highlight, localSearch, terms as searchTerms } from "./search.js";
 
 // ---------- storage (best effort: the page still works if storage is blocked) ----------
@@ -51,7 +52,7 @@ const state = {
   view: sanitizeView(store.get("view", {})),
   homeArea: "all",
   search: { q: "", items: null, loading: false, error: false }, // text search on the home page
-  route: { itemId: null, page: null }, // set from the URL hash: #/item/<id> or #/quality
+  route: { itemId: null, page: null }, // set from the URL: /pt/n/<id>, /en/n/<id> or #/quality (route.js)
   details: new Map(), // id -> full item (with brief), fetched on demand
   demoAll: [], // full demo items (they already include the brief)
   scrollBeforeDetail: 0,
@@ -181,7 +182,7 @@ function card(item, { featured = false, marks = [] } = {}) {
 
   const title = $("h3 a", node);
   title.replaceChildren(highlight(item.title[state.lang] || item.title.en, marks));
-  title.href = `#/item/${encodeURIComponent(item.id)}`;
+  title.href = storyHref(item.id, state.lang, state.demo);
 
   const summary = $(".summary", node);
   summary.textContent = item.summary[state.lang] || item.summary.en;
@@ -578,12 +579,26 @@ function renderDetail(root, id) {
 
 function goBack() {
   if (history.state?.fromList) history.back();
-  else location.hash = "";
+  else go("/");
+}
+
+/** Changes the address without loading the page again. The query (?demo) is kept. */
+function go(path) {
+  history.pushState({}, "", path.replace(/^[^#]*/, (p) => (p || "/") + location.search));
+  parseRoute();
+  render();
+  window.scrollTo({ top: 0 });
 }
 
 function parseRoute() {
-  const m = location.hash.match(/^#\/item\/([A-Za-z0-9-]{1,64})$/);
-  state.route = { itemId: m ? decodeURIComponent(m[1]) : null, page: location.hash === "#/quality" ? "quality" : null };
+  const r = parseLocation(location);
+  state.route = { itemId: r.itemId, page: r.page };
+  // The address says the language of a shared story; it is not saved as the reader's preference.
+  if (r.lang) state.lang = r.lang;
+  // Links shared before stories had their own address keep working.
+  if (r.old && !state.demo && /^[0-9a-f]{32}$/.test(r.itemId)) {
+    history.replaceState(history.state, "", storyHref(r.itemId, state.lang) + location.search);
+  }
 }
 
 // ---------- chrome ----------
@@ -605,6 +620,10 @@ function applyTheme() {
 
 function renderChrome() {
   document.documentElement.lang = state.lang;
+  const story = state.route.itemId && (state.details.get(state.route.itemId) ?? state.items.find((i) => i.id === state.route.itemId));
+  if (story) document.title = `${story.title[state.lang] || story.title.en} — DevPulse`;
+  else if (!state.route.itemId) document.title = t().docTitle;
+  $("#rss-link").href = state.lang === "en" ? "/en/feed.xml" : "/feed.xml";
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     const v = t()[node.dataset.i18n];
     if (typeof v === "string") node.textContent = v;
@@ -643,6 +662,7 @@ function renderBody() {
   countVisit();
   waitlist.refresh();
   const root = $("#view");
+  if (keepServerPage(root)) return;
   root.replaceChildren();
   root.dataset.mode = state.route.itemId ? "detail" : state.route.page ?? state.view.mode;
   if (state.route.page === "quality") renderQuality(root, { lang: state.lang, onReady: () => state.route.page === "quality" && render() });
@@ -652,6 +672,27 @@ function renderBody() {
   else if (state.view.mode === "foryou") renderForYou(root);
   else renderHome(root);
   renderPrefs();
+}
+
+/**
+ * A shared story arrives with its text already in the HTML. Keep it on screen until the app has
+ * everything to draw the same page, instead of flashing "loading" over it.
+ */
+function keepServerPage(root) {
+  const id = root.dataset.ssr;
+  if (!id) return false;
+  if (state.route.itemId === id && state.lang === ssrLang) {
+    if (state.status === "loading") return true;
+    if (!state.details.has(id)) {
+      loadDetail(id).then(() => {
+        delete root.dataset.ssr;
+        render();
+      });
+      return true;
+    }
+  }
+  delete root.dataset.ssr;
+  return false;
 }
 
 function ensurePrefs() {
@@ -668,22 +709,17 @@ document.querySelectorAll(".lang-switch button").forEach((b) =>
   b.addEventListener("click", () => {
     state.lang = b.dataset.lang;
     persist();
+    // A story's address carries its language.
+    if (state.route.itemId && !state.demo) history.replaceState(history.state, "", storyHref(state.route.itemId, state.lang) + location.search);
     render();
   }),
 );
 document.querySelectorAll(".tabs button").forEach((b) =>
   b.addEventListener("click", () => {
-    if (b.dataset.page) {
-      location.hash = `#/${b.dataset.page}`;
-      window.scrollTo({ top: 0 });
-      return;
-    }
+    if (b.dataset.page) return go(`/#/${b.dataset.page}`);
     state.view.mode = b.dataset.mode;
     persist();
-    if (state.route.itemId || state.route.page) {
-      location.hash = ""; // hashchange re-renders the list
-      return;
-    }
+    if (state.route.itemId || state.route.page) return go("/");
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }),
@@ -726,12 +762,13 @@ $("#prefs").addEventListener("close", (e) => {
 // Opening an article from a list: remember the scroll position and mark the history entry,
 // so "Back" returns to the same place in the list.
 document.addEventListener("click", (e) => {
-  const a = e.target.closest?.('a[href^="#/item/"]');
+  const a = e.target.closest?.('a[href^="/pt/n/"], a[href^="/en/n/"], a[href^="#/item/"]');
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
   e.preventDefault();
   state.scrollBeforeDetail = window.scrollY;
   history.replaceState({ ...(history.state ?? {}), scroll: window.scrollY }, "");
-  history.pushState({ fromList: true }, "", a.getAttribute("href"));
+  const href = a.getAttribute("href");
+  history.pushState({ fromList: true }, "", href.startsWith("#") ? href : href + location.search);
   parseRoute();
   render();
   window.scrollTo({ top: 0 });
@@ -791,4 +828,5 @@ function countVisit() {
 }
 
 parseRoute();
+const ssrLang = document.documentElement.lang;
 loadData();

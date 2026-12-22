@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /api/admin/
+
+Sitemap: https://dev-pulse.mrclab.workers.dev/sitemap.xml

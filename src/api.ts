@@ -126,7 +126,7 @@ async function stories(env: Env, scope: string, days: number, limit: number): Pr
  * Areas and technologies are filtered here, not in SQL: there are more combinations than any cache can hold,
  * and one D1 query for each would let a single script use up the free plan's daily reads.
  */
-async function listItems(q: ItemsQuery, env: Env, scope: string) {
+export async function latestStories(q: ItemsQuery, env: Env, scope: string) {
   if (!q.areas.length && !q.techs.length) return stories(env, scope, q.days, q.limit);
   const all = await stories(env, scope, q.days, MAX_STORIES);
   return all
@@ -141,7 +141,7 @@ function toPublicItem(r: ItemRow) {
     source: r.source_name,
     publishedAt: r.published_at,
     area: r.area,
-    techs: JSON.parse(r.techs || "[]") as string[],
+    techs: parseList(r.techs),
     kind: r.kind,
     importance: r.importance,
     title: { "pt-BR": r.title_pt, en: r.title_en },
@@ -201,7 +201,7 @@ async function searchItems(req: Request, url: URL, env: Env, ctx: ExecutionConte
 
 interface DetailRow extends ItemRow {
   points_pt: string | null; points_en: string | null; impact_pt: string | null; impact_en: string | null;
-  content_source: string | null;
+  content_source: string | null; primary_id: string;
 }
 
 const ID_RE = /^[a-f0-9]{32}$/;
@@ -214,6 +214,26 @@ const parseList = (v: string | null) => {
   }
 };
 
+/** One story with its full brief, or null. `primaryId` differs from `id` when it was merged into another one. */
+export async function findStory(id: string, env: Env) {
+  if (!ID_RE.test(id)) return null;
+  const r = await env.DB.prepare(
+    `SELECT id, url, source_name, published_at, area, techs, kind, importance, title_pt, title_en,
+            summary_pt, summary_en, enrich_source, points_pt, points_en, impact_pt, impact_en, content_source,
+            COALESCE(cluster_id, id) AS primary_id, ${ALSO_IN_SQL} AS also_in
+       FROM items WHERE id = ? AND status IN ('done', 'refresh')`,
+  ).bind(id).first<DetailRow>();
+  if (!r) return null;
+  return {
+    ...toPublicItem(r),
+    points: { "pt-BR": parseList(r.points_pt), en: parseList(r.points_en) },
+    impact: { "pt-BR": r.impact_pt ?? "", en: r.impact_en ?? "" },
+    readFullPage: r.content_source === "page",
+    primaryId: r.primary_id,
+  };
+}
+export type StoryDetail = NonNullable<Awaited<ReturnType<typeof findStory>>>;
+
 /** One item with its full brief, for the in-site article page. */
 async function itemDetail(id: string, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (!ID_RE.test(id)) return json({ error: "not found" }, 404);
@@ -222,37 +242,10 @@ async function itemDetail(id: string, url: URL, env: Env, ctx: ExecutionContext)
   const hit = await cache?.match(key);
   if (hit) return hit;
 
-  const r = await env.DB.prepare(
-    `SELECT id, url, source_name, published_at, area, techs, kind, importance, title_pt, title_en,
-            summary_pt, summary_en, enrich_source, points_pt, points_en, impact_pt, impact_en, content_source,
-            ${ALSO_IN_SQL} AS also_in
-       FROM items WHERE id = ? AND status IN ('done', 'refresh')`,
-  ).bind(id).first<DetailRow>();
-  if (!r) return json({ error: "not found" }, 404, { "cache-control": "public, max-age=60" });
-
-  const res = json(
-    {
-      item: {
-        id: r.id,
-        url: r.url,
-        source: r.source_name,
-        publishedAt: r.published_at,
-        area: r.area,
-        techs: parseList(r.techs),
-        kind: r.kind,
-        importance: r.importance,
-        title: { "pt-BR": r.title_pt, en: r.title_en },
-        summary: { "pt-BR": r.summary_pt, en: r.summary_en },
-        points: { "pt-BR": parseList(r.points_pt), en: parseList(r.points_en) },
-        impact: { "pt-BR": r.impact_pt ?? "", en: r.impact_en ?? "" },
-        readFullPage: r.content_source === "page",
-        aiGenerated: r.enrich_source !== "fallback",
-        alsoIn: parseAlsoIn(r.also_in),
-      },
-    },
-    200,
-    { "cache-control": "public, max-age=900" },
-  );
+  const story = await findStory(id, env);
+  if (!story) return json({ error: "not found" }, 404, { "cache-control": "public, max-age=60" });
+  const { primaryId: _, ...item } = story;
+  const res = json({ item }, 200, { "cache-control": "public, max-age=900" });
   if (cache) ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
@@ -273,7 +266,7 @@ async function cachedStats(url: URL, env: Env, ctx: ExecutionContext): Promise<R
  *  - Workers Cache ([cache] in wrangler.toml) answers a repeated URL without running this code
  *  - the Cache API below also joins equivalent URLs under one normalized key. Cloudflare only documents it
  *    as working on custom domains, so on workers.dev the first layer is the one to count on.
- * What misses both is filtered from memory (listItems), with an approximate burst limit per network.
+ * What misses both is filtered from memory (latestStories), with an approximate burst limit per network.
  */
 async function cachedItems(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const q = parseItemsQuery(url);
@@ -285,7 +278,7 @@ async function cachedItems(req: Request, url: URL, env: Env, ctx: ExecutionConte
   if (hit) return hit;
 
   if (!(await withinBurst(env.READ_LIMIT, req))) return tooMany();
-  const res = json({ items: await listItems(q, env, url.origin) }, 200, { "cache-control": "public, max-age=300" });
+  const res = json({ items: await latestStories(q, env, url.origin) }, 200, { "cache-control": "public, max-age=300" });
   if (cache) ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }

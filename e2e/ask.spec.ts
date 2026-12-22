@@ -30,7 +30,7 @@ test.describe("ask the feed", () => {
     await page.locator(".ask-suggestions button").first().click();
     await expect(page.locator(".ask-answer ul:not(.ask-sources) li")).toContainText("Saiu uma nova versão");
     await page.locator(".ask-answer a.cite").first().click();
-    await expect(page).toHaveURL(new RegExp(`#/item/${id}$`));
+    await expect(page).toHaveURL(new RegExp(`/pt/n/${id}$`));
   });
 
   test("with no direct answer it lists related news instead of a dead end", async ({ page }) => {
