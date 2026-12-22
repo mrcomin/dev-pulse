@@ -96,36 +96,42 @@ function parseAlsoIn(v: string | null): AlsoIn[] {
   }
 }
 
-async function listItems(q: ItemsQuery, env: Env) {
-  const since = new Date(Date.now() - q.days * 86_400_000).toISOString();
+/** How long an isolate keeps what it read from D1 (the news changes twice a day). */
+const MEMORY_TTL_MS = 5 * 60_000;
+/** More than a month of stories; only a safety bound. */
+const MAX_STORIES = 3000;
 
-  // Fully parameterized; area/tech values were already checked against the taxonomy.
+type PublicItem = ReturnType<typeof toPublicItem>;
+const lists = new Map<string, { at: number; items: PublicItem[] }>();
+
+/** The newest `limit` stories of the period, from memory when read recently. At most 12 different keys. */
+async function stories(env: Env, scope: string, days: number, limit: number): Promise<PublicItem[]> {
+  const key = `${scope}|${days}|${limit}`;
+  const known = lists.get(key);
+  if (known && Date.now() - known.at < MEMORY_TTL_MS) return known.items;
   // 'refresh' = already published and waiting to be re-enriched: keep showing it meanwhile.
-  const where = [
-    "status IN ('done', 'refresh')",
-    "published_at >= ?",
-    // One card per story: hide items that were merged into another one (see src/dedup.ts).
-    "(cluster_id IS NULL OR cluster_id = id)",
-  ];
-  const params: (string | number)[] = [since];
-  if (q.areas.length) {
-    where.push(`area IN (${q.areas.map(() => "?").join(",")})`);
-    params.push(...q.areas);
-  }
-  if (q.techs.length) {
-    where.push(`EXISTS (SELECT 1 FROM json_each(items.techs) WHERE json_each.value IN (${q.techs.map(() => "?").join(",")}))`);
-    params.push(...q.techs);
-  }
-  params.push(q.limit);
-
+  // One card per story: hide items that were merged into another one (see src/dedup.ts).
   const { results } = await env.DB.prepare(
     `SELECT id, url, source_name, published_at, area, techs, kind, importance,
             title_pt, title_en, summary_pt, summary_en, enrich_source, ${ALSO_IN_SQL} AS also_in
-       FROM items WHERE ${where.join(" AND ")}
+       FROM items WHERE status IN ('done', 'refresh') AND published_at >= ? AND (cluster_id IS NULL OR cluster_id = id)
       ORDER BY published_at DESC LIMIT ?`,
-  ).bind(...params).all<ItemRow>();
+  ).bind(new Date(Date.now() - days * 86_400_000).toISOString(), limit).all<ItemRow>();
+  const items = results.map(toPublicItem);
+  lists.set(key, { at: Date.now(), items });
+  return items;
+}
 
-  return results.map(toPublicItem);
+/**
+ * Areas and technologies are filtered here, not in SQL: there are more combinations than any cache can hold,
+ * and one D1 query for each would let a single script use up the free plan's daily reads.
+ */
+async function listItems(q: ItemsQuery, env: Env, scope: string) {
+  if (!q.areas.length && !q.techs.length) return stories(env, scope, q.days, q.limit);
+  const all = await stories(env, scope, q.days, MAX_STORIES);
+  return all
+    .filter((i) => (!q.areas.length || q.areas.includes(i.area)) && (!q.techs.length || i.techs.some((t) => q.techs.includes(t))))
+    .slice(0, q.limit);
 }
 
 function toPublicItem(r: ItemRow) {
@@ -151,16 +157,15 @@ const tooMany = () => json({ error: "rate_limited" }, 429, { "retry-after": "60"
  * The searchable text of the month, kept in the isolate's memory for a few minutes. Reading and normalizing
  * hundreds of stories for every query would cost most of the free plan's CPU time and D1 reads.
  */
-const CORPUS_TTL_MS = 5 * 60_000;
 let corpus: { db: string; at: number; docs: SearchDoc[] } | null = null;
 
 async function searchCorpus(env: Env, scope: string): Promise<SearchDoc[]> {
-  if (corpus && corpus.db === scope && Date.now() - corpus.at < CORPUS_TTL_MS) return corpus.docs;
+  if (corpus && corpus.db === scope && Date.now() - corpus.at < MEMORY_TTL_MS) return corpus.docs;
   const since = new Date(Date.now() - SEARCH_DAYS * 86_400_000).toISOString();
   const { results } = await env.DB.prepare(
     `SELECT id, published_at, title_pt, title_en, summary_pt, summary_en, source_name, techs, area
        FROM items WHERE status IN ('done', 'refresh') AND (cluster_id IS NULL OR cluster_id = id) AND published_at >= ?
-      ORDER BY published_at DESC LIMIT 3000`,
+      ORDER BY published_at DESC LIMIT ${MAX_STORIES}`,
   ).bind(since).all<Parameters<typeof toDoc>[0]>();
   corpus = { db: scope, at: Date.now(), docs: results.map(toDoc) };
   return corpus.docs;
@@ -268,7 +273,7 @@ async function cachedStats(url: URL, env: Env, ctx: ExecutionContext): Promise<R
  *  - Workers Cache ([cache] in wrangler.toml) answers a repeated URL without running this code
  *  - the Cache API below also joins equivalent URLs under one normalized key. Cloudflare only documents it
  *    as working on custom domains, so on workers.dev the first layer is the one to count on.
- * Requests that miss both and would read D1 have a per-network burst limit.
+ * What misses both is filtered from memory (listItems), with an approximate burst limit per network.
  */
 async function cachedItems(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const q = parseItemsQuery(url);
@@ -280,7 +285,7 @@ async function cachedItems(req: Request, url: URL, env: Env, ctx: ExecutionConte
   if (hit) return hit;
 
   if (!(await withinBurst(env.READ_LIMIT, req))) return tooMany();
-  const res = json({ items: await listItems(q, env) }, 200, { "cache-control": "public, max-age=300" });
+  const res = json({ items: await listItems(q, env, url.origin) }, 200, { "cache-control": "public, max-age=300" });
   if (cache) ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }

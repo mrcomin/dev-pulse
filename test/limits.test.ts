@@ -113,6 +113,31 @@ describe("search and list", () => {
     expect(corpusReads()).toBe(1);
   });
 
+  it("filters without a new query per combination, with the same results as before", async () => {
+    const { db, sqlite } = createD1();
+    const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const add = (id: string, area: string, techs: string[], extra = {}) => addItem(sqlite, {
+      id, status: "done", area, techs: JSON.stringify(techs), kind: "news", importance: 3,
+      title_en: id, title_pt: id, summary_en: "x", summary_pt: "x", enrich_source: "llm", ...extra });
+    add("node", "backend", ["nodejs"]);
+    add("react", "frontend", ["react", "typescript"], { published_at: new Date(Date.now() - 3_600_000).toISOString() });
+    add("vue", "frontend", ["vue"], { published_at: old });
+    add("copy", "backend", ["nodejs"], { cluster_id: "node" });
+    add("waiting", "backend", ["nodejs"], { status: "pending" });
+    const prepare = vi.spyOn(db, "prepare");
+    const env = { DB: db } as unknown as Env;
+    const ids = async (query: string) => ((await (await get(env, `/api/items?${query}`, "https://five.test")).json()) as { items: { id: string }[] }).items.map((i) => i.id);
+
+    expect(await ids("areas=frontend")).toEqual(["react", "vue"]);
+    expect(await ids("techs=typescript,nodejs")).toEqual(["node", "react"]);
+    expect(await ids("areas=frontend&techs=vue")).toEqual(["vue"]);
+    expect(await ids("areas=security")).toEqual([]);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(await ids("days=1")).toEqual(["node", "react"]);
+    expect(await ids("areas=frontend&days=1")).toEqual(["react"]);
+    expect(prepare).toHaveBeenCalledTimes(3);
+  });
+
   it("answers 429 to a burst, and works when the limiter is broken", async () => {
     const { env } = setup({ READ_LIMIT: limiter(2) });
     const codes = [];
