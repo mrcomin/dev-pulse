@@ -21,6 +21,9 @@ export interface Env extends LlmEnv {
   DEDUP_THRESHOLD?: string;
   /** Model for the faithfulness judge (default: src/judge.ts). */
   JUDGE_MODEL?: string;
+  /** Burst limits per network (src/net.ts): database reads that missed the cache, and public POSTs. */
+  READ_LIMIT?: RateLimit;
+  WRITE_LIMIT?: RateLimit;
 }
 
 export const INGEST_SLICES = 3;

@@ -6,20 +6,11 @@ name: eval-gate
 #   2. runs the three eval suites against production (main) and the preview, in the same job
 #   3. compares them (evals/gate.ts), comments the table on the PR, and fails on a regression
 # Cost: ~2 x 57 LLM calls (~2.4k Workers AI neurons) per run.
+#
+# It runs on every PR, so the last job ("eval-gate-result") can be a required check on main:
+# it passes right away when the PR doesn't touch the AI, and fails when the gate fails.
 on:
   pull_request:
-    paths:
-      - "src/enrich.ts"
-      - "src/ask.ts"
-      - "src/llm.ts"
-      - "src/dedup.ts"
-      - "src/taxonomy.ts"
-      - "src/prompt-version.ts"
-      - "src/ask-version.ts"
-      - "src/judge.ts"
-      - "src/judge-version.ts"
-      - "wrangler.toml"
-      - "evals/**"
   workflow_dispatch:
     inputs:
       pr:
@@ -35,16 +26,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      ai: ${{ steps.files.outputs.ai }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+    steps:
+      - name: Does this PR touch the AI?
+        id: files
+        run: |
+          set -euo pipefail
+          # The old name counts too, so moving a file away is also a change.
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          re='^(src/(enrich|ask|llm|dedup|taxonomy|prompt-version|ask-version|judge|judge-version)\.ts|wrangler\.toml|evals/.*)$'
+          if grep -qE "$re" <<< "$files"; then ai=true; else ai=false; fi
+          echo "ai=$ai" >> "$GITHUB_OUTPUT"
+          echo "Touches the AI: $ai" >> "$GITHUB_STEP_SUMMARY"
+
   gate:
+    needs: changes
     # Never run with secrets for pull requests coming from forks.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.changes.outputs.ai == 'true' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    # One gate at a time: they share the preview URL switch and the AI quota.
+    concurrency:
+      group: eval-gate-run
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 40
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
       PROD: https://dev-pulse.mrclab.workers.dev
       PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
       GH_TOKEN: ${{ github.token }}
@@ -52,7 +64,10 @@ jobs:
       - name: Resolve the PR head
         id: head
         run: |
-          sha=$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq .head.sha)
+          set -euo pipefail
+          read -r repo sha < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '"\(.head.repo.full_name) \(.head.sha)"')
+          # A manual run could name a fork's PR: its code must never run next to the secrets.
+          if [ "$repo" != "$GITHUB_REPOSITORY" ]; then echo "::error::PR #$PR_NUMBER comes from another repository"; exit 1; fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
@@ -62,7 +77,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      # No install scripts, and no secrets in this step's environment: a compromised dependency can't read them here.
+      - run: npm ci --ignore-scripts
 
       - name: Check the Workers AI quota (real usage, rolling 24 h)
         env:
@@ -76,22 +92,42 @@ jobs:
           node scripts/ai-usage.mjs --need 3500 || { echo "::error::Not enough Workers AI quota in the last 24 h for this run (~3500 neurons). Run it again later."; exit 1; }
       - name: Upload the PR as a preview version
         id: preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -euo pipefail
+          node scripts/previews.mjs on
           id=$(npx wrangler d1 list --json | jq -r '.[] | select(.name == "dev-pulse") | .uuid')
           sed -i "s/REPLACE_WITH_YOUR_D1_DATABASE_ID/$id/" wrangler.toml
           npx wrangler versions upload --preview-alias "pr-$PR_NUMBER" --message "eval-gate PR #$PR_NUMBER" | tee upload.log
-          url=$(grep -oE "https://pr-$PR_NUMBER-[a-z0-9.-]+\.workers\.dev" upload.log | head -1)
+          url=$(grep -oE "https://pr-$PR_NUMBER-[a-z0-9.-]+\.workers\.dev" upload.log | head -1 || true)
           if [ -z "$url" ]; then echo "::error::No preview URL in the upload output"; exit 1; fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
           # Give the new version a moment to propagate.
-          for i in $(seq 1 12); do
+          for i in $(seq 1 24); do
             [ "$(curl -s -o /dev/null -w '%{http_code}' "$url/api/taxonomy")" = "200" ] && break
             sleep 5
           done
 
+      - name: Check the cache and the burst limit on the preview
+        env:
+          URL: ${{ steps.preview.outputs.url }}
+        run: |
+          status() { curl -s -o /dev/null -D - "$URL/api/items?days=7&limit=300" | tr -d '\r' | awk -F': ' 'tolower($1) == "cf-cache-status" { print $2 }'; }
+          status > /dev/null; sleep 2
+          echo "- Workers Cache on a repeated request: $(status)" >> "$GITHUB_STEP_SUMMARY"
+          limited=0
+          for i in $(seq 1 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/search?q=burst$i")" = "429" ] && limited=$((limited + 1))
+          done
+          echo "- Burst of 60 different searches: $limited stopped with 429" >> "$GITHUB_STEP_SUMMARY"
+          tail -2 "$GITHUB_STEP_SUMMARY"
+
       - name: Evals on production (main)
         env:
           DEVPULSE_URL: ${{ env.PROD }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           EVAL_OUT: out/base
         run: |
           npm run eval && npm run eval:dedup && npm run eval:ask
@@ -101,8 +137,16 @@ jobs:
       - name: Evals on this PR (preview)
         env:
           DEVPULSE_URL: ${{ steps.preview.outputs.url }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           EVAL_OUT: out/pr
         run: npm run eval && npm run eval:dedup && npm run eval:ask && npm run eval:faith
+
+      - name: Turn the public preview URLs off
+        if: always() && steps.preview.outcome != 'skipped'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/previews.mjs off
 
       - name: Compare
         id: gate
@@ -130,3 +174,20 @@ jobs:
         run: |
           echo "::error::Eval regression — see the table in the PR comment."
           exit 1
+
+  # Required check on main. "gate" alone can't be required: a skipped job counts as passed.
+  result:
+    name: eval-gate-result
+    needs: [changes, gate]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      AI: ${{ needs.changes.outputs.ai }}
+      GATE: ${{ needs.gate.result }}
+    steps:
+      - run: |
+          echo "changes: $CHANGES · touches the AI: $AI · gate: $GATE"
+          [ "$CHANGES" = "success" ] || exit 1
+          [ "$AI" = "false" ] || [ "$GATE" = "success" ]

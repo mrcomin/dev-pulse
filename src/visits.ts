@@ -6,12 +6,16 @@
  *   across days, and the table is purged after 2 days. Only aggregates are kept.
  * - Country comes from Cloudflare (request.cf.country); referrer is reduced to a known site name.
  * - Bots, Do Not Track / Global Privacy Control and the owner's own browser (?notrack) are skipped
- *   on the client; bot user agents are also skipped here. Each visitor counts at most 200 views a day.
+ *   on the client; bot user agents are also skipped here. Each visitor counts at most 200 views a day,
+ *   and each network at most 1,000, whatever user agents it claims: past that nothing is written, so
+ *   fake traffic can neither inflate the numbers much nor use up the database's daily write quota.
  */
 import { z } from "zod";
+import { clientNetwork } from "./net";
 
 export const PAGES = ["home", "foryou", "quality", "item"] as const;
-const MAX_HITS_PER_VISITOR_PER_DAY = 200;
+export const MAX_HITS_PER_VISITOR_PER_DAY = 200;
+export const MAX_HITS_PER_NETWORK_PER_DAY = 1000;
 const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|linkedinbot|embedly|headless|lighthouse|python-requests|curl|wget|httpclient/i;
 
 const REFERRERS: [string, RegExp][] = [
@@ -55,15 +59,20 @@ export async function recordHit(db: D1Database, req: Request, body: unknown, key
   const ip = req.headers.get("cf-connecting-ip") ?? "";
   const country = /^[A-Z]{2}$/.test(String((req as { cf?: { country?: unknown } }).cf?.country ?? "")) ? String((req as { cf?: { country?: string } }).cf!.country) : "XX";
   const referrer = referrerName(parsed.data.ref, new URL(req.url).hostname);
-  const visitor = await visitorId(ip, ua, day, key);
 
-  const seen = await db
-    .prepare(`INSERT INTO visitor_days (day, visitor, hits) VALUES (?, ?, 1)
-              ON CONFLICT (day, visitor) DO UPDATE SET hits = hits + 1 RETURNING hits`)
-    .bind(day, visitor)
-    .first<{ hits: number }>();
-  const hits = seen?.hits ?? 1;
-  if (hits > MAX_HITS_PER_VISITOR_PER_DAY) return;
+  // Adds one view, or writes nothing and returns null once the cap is reached.
+  const count = async (id: string, max: number) =>
+    (
+      await db
+        .prepare(`INSERT INTO visitor_days (day, visitor, hits) VALUES (?, ?, 1)
+                  ON CONFLICT (day, visitor) DO UPDATE SET hits = hits + 1 WHERE hits < ? RETURNING hits`)
+        .bind(day, id, max)
+        .first<{ hits: number }>()
+    )?.hits ?? null;
+  // The network id is a daily HMAC too, and is purged with the visitor ids.
+  if ((await count(`net:${await visitorId(clientNetwork(req), "", day, key)}`, MAX_HITS_PER_NETWORK_PER_DAY)) === null) return;
+  const hits = await count(await visitorId(ip, ua, day, key), MAX_HITS_PER_VISITOR_PER_DAY);
+  if (hits === null) return;
   await db
     .prepare(`INSERT INTO visits (day, country, page, referrer, views, visitors) VALUES (?, ?, ?, ?, 1, ?)
               ON CONFLICT (day, country, page, referrer) DO UPDATE SET views = views + 1, visitors = visitors + excluded.visitors`)

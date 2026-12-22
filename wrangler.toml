@@ -3,6 +3,15 @@ main = "src/index.ts"
 compatibility_date = "2024-12-01"
 compatibility_flags = ["nodejs_compat"]
 
+# PR previews (eval gate) run the PR's code on the production database, so their public URLs exist only
+# while the gate runs: it turns them on and off (scripts/previews.mjs), and every deploy leaves them off.
+workers_dev = true
+preview_urls = false
+
+# Workers Cache: answers repeated GETs (by their Cache-Control header) without running the Worker or reading D1.
+[cache]
+enabled = true
+
 # The web page (web/) is served by the same Worker as static assets.
 # Requests to /api/* reach the Worker; everything else is a static file.
 [assets]
@@ -35,6 +44,18 @@ binding = "DB"
 database_name = "dev-pulse"
 database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 migrations_dir = "migrations"
+
+# Burst limits per network, per minute and per Cloudflare location (src/net.ts). Approximate by design;
+# the exact daily limits live in D1. READ = database reads that missed the cache; WRITE = public POSTs.
+[[ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "WRITE_LIMIT"
+namespace_id = "1002"
+simple = { limit = 60, period = 60 }
 
 [vars]
 # workers-ai (default, free) | openai-compatible (Groq, Gemini OpenAI endpoint, OpenRouter, Ollama...)
