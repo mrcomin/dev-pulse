@@ -38,13 +38,23 @@ export function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export function isAdmin(req: Request, env: Pick<Env, "ADMIN_TOKEN">): boolean {
-  const expected = env.ADMIN_TOKEN ?? "";
+function hasToken(req: Request, expected = ""): boolean {
   if (expected.length < MIN_ADMIN_TOKEN_LENGTH) return false; // fail closed on a missing/weak secret
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   return token.length > 0 && safeEqual(token, expected);
 }
+
+export const isAdmin = (req: Request, env: Pick<Env, "ADMIN_TOKEN">): boolean => hasToken(req, env.ADMIN_TOKEN);
+
+/**
+ * What the eval workflows need, and nothing else: run the AI on given text and record scores and usage.
+ * They run a pull request's code, so they get EVAL_TOKEN instead of ADMIN_TOKEN: it can't read the
+ * waitlist or the visits, start the pipeline or requeue items.
+ */
+const EVAL_ROUTES = new Set(["enrich", "similarity", "ask", "judge", "evals", "usage"].map((r) => `POST /api/admin/${r}`));
+export const mayUse = (req: Request, path: string, env: Pick<Env, "ADMIN_TOKEN" | "EVAL_TOKEN">): boolean =>
+  isAdmin(req, env) || (EVAL_ROUTES.has(`${req.method} ${path}`) && hasToken(req, env.EVAL_TOKEN));
 
 /** Keeps only known ids, de-duplicated and sorted (so equivalent queries share one cache entry). */
 const csv = (v: string | null, allowed: string[]) =>
@@ -402,9 +412,9 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
     return handleWaitlist(req, env.DB, env.ADMIN_TOKEN!);
   }
 
-  // ---- admin (Authorization: Bearer <ADMIN_TOKEN>) ----
+  // ---- admin (Authorization: Bearer <ADMIN_TOKEN>; EVAL_TOKEN only for EVAL_ROUTES) ----
   if (path.startsWith("/api/admin/")) {
-    if (!isAdmin(req, env)) return json({ error: "unauthorized" }, 401, { "www-authenticate": "Bearer" });
+    if (!mayUse(req, path, env)) return json({ error: "unauthorized" }, 401, { "www-authenticate": "Bearer" });
 
     if (req.method === "GET" && path === "/api/admin/health") {
       const runs = await env.DB.prepare(`SELECT * FROM runs ORDER BY id DESC LIMIT 12`).all();

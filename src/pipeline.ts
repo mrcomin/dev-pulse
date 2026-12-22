@@ -13,6 +13,8 @@ export interface Env extends LlmEnv {
   ASSETS: Fetcher;
   ASK_DAILY_LIMIT?: string;
   ADMIN_TOKEN?: string;
+  /** Limited token for the eval workflows (see EVAL_ROUTES in src/api.ts). */
+  EVAL_TOKEN?: string;
   ENRICH_BATCH_SIZE?: string;
   MAX_ITEM_AGE_DAYS?: string;
   MAX_ITEMS_PER_FEED?: string;
