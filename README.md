@@ -69,6 +69,8 @@ When a step hits a temporary limit (subrequest cap, rate limit, daily quota), th
 
 **End-to-end tests:** `npm run e2e` starts the Worker locally with a seeded D1 (no Cloudflare account, no AI calls: the AI is mocked in the browser) and drives a real browser on desktop and mobile: home, filters, language and theme, the sliding tabs, article briefs, the quality page, "Ask the feed" (cited answer, related news, rate limit), the visit counter and axe accessibility checks. Every test also fails on any browser console error or sideways scroll. They run in the required CI check, so a broken page cannot be merged.
 
+**Story pages, RSS and sitemap:** every story has its own address in each language (`/pt/n/<id>`, `/en/n/<id>`), rendered on the server with its brief, meta tags and structured data, so search engines and link previews can read it without JavaScript; the app then takes over. Feeds: `/feed.xml` and `/en/feed.xml`, optionally by area (`?areas=ai,security`). `/sitemap.xml` lists the stories with an AI brief (`src/pages.ts`).
+
 **Eval-gated PRs:** a PR that touches prompts, models or retrieval is uploaded as a preview Worker version; the three suites run on it and on production in the same job, the table is posted on the PR, and the `eval-gate-result` check fails on a regression (`.github/workflows/eval-gate.yml`, rules in `evals/gate.ts`). **Model comparison:** `npm run eval:models` / the `models` workflow ranks candidate models by quality × latency × cost in neurons.
 
 Measured against the production model with the 23-case golden set (`evals/golden.jsonl`, including 2 prompt-injection attempts). Full report: [`evals/report.md`](evals/report.md).

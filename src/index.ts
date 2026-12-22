@@ -1,8 +1,9 @@
 import { handleApi } from "./api";
+import { handlePage } from "./pages";
 import { runStep, stepForMinute, type Env } from "./pipeline";
 
 export default {
-  /** HTTP: /api/* is handled here; every other path is a static file from web/. */
+  /** HTTP: /api/*, story pages, RSS and sitemap are handled here; every other path is a static file from web/. */
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) {
@@ -15,6 +16,13 @@ export default {
           headers: { "content-type": "application/json", "cache-control": "no-store" },
         });
       }
+    }
+    try {
+      const page = await handlePage(req, env);
+      if (page) return page;
+    } catch (e) {
+      console.error("page error", e);
+      return new Response("Temporarily unavailable", { status: 503, headers: { "cache-control": "no-store", "retry-after": "60" } });
     }
     return env.ASSETS.fetch(req);
   },

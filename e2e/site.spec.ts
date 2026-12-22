@@ -57,7 +57,7 @@ test.describe("navigation", () => {
     const first = page.locator(".card h3 a").first();
     const title = (await first.textContent())!.trim();
     await first.click();
-    await expect(page).toHaveURL(/#\/item\/[0-9a-f]{32}$/);
+    await expect(page).toHaveURL(/\/pt\/n\/[0-9a-f]{32}$/);
     await expect(page.locator(".detail h1")).toHaveText(title);
     await expect(page.locator(".detail a[href^='https://']").first()).toBeVisible();
     await page.locator(".back-btn").click();
