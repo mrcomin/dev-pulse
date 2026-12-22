@@ -47,7 +47,7 @@ Please use **GitHub → Security → Report a vulnerability** (private vulnerabi
 | **Tampered browser storage** | Stored preferences are re-validated on load (known values only, size-limited). | `web/js/app.js` |
 | **Vulnerable dependencies** | `npm audit --audit-level=high` runs in CI. Dependabot opens weekly update PRs for npm and GitHub Actions. | `.github/` |
 | **Leaked secrets** | Secrets live only in Cloudflare (`wrangler secret put`). `.dev.vars` is git-ignored. No keys are needed for the default LLM. | `.gitignore` |
-| **Over-privileged CI** | Workflow tokens are read-only, except two: `alert` can write issues and `eval-gate` can comment on PRs. Credentials are not persisted after checkout. | `.github/workflows/` |
+| **Over-privileged CI** | Workflow tokens are read-only, except three: `alert` and `eval` can write issues, and `eval-gate` can comment on PRs. Credentials are not persisted after checkout. | `.github/workflows/` |
 | **Secrets leaking from CI** | `deploy`, `ops`, `alert`, `eval` and `models` use secrets and never run for pull requests. `eval-gate` does run a PR's code with secrets, so it only accepts branches of this repository, never forks, not even in a manual run. Secrets are given to the steps that need them, never to `npm ci`, which also skips install scripts there. They reach the shell through `env`, never interpolated into commands. The `ops` logs are public on a public repo, so they show counts only, never error details. | `.github/workflows/` |
 | **Over-scoped deploy token** | The Cloudflare API token is limited to Workers Scripts, D1 and Vectorize on one account, and the D1 id is resolved at deploy time instead of being committed. | `README.md` |
 

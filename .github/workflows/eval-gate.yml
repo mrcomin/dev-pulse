@@ -41,7 +41,9 @@ jobs:
           # The old name counts too, so moving a file away is also a change.
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')
           re='^(src/(enrich|ask|llm|dedup|taxonomy|prompt-version|ask-version|judge|judge-version)\.ts|wrangler\.toml|evals/.*)$'
-          if grep -qE "$re" <<< "$files"; then ai=true; else ai=false; fi
+          # The weekly report only reads results; it can't change what the AI does or how it is scored here.
+          skip='^evals/(weekly|run-weekly)\.ts$'
+          if grep -vE "$skip" <<< "$files" | grep -qE "$re"; then ai=true; else ai=false; fi
           echo "ai=$ai" >> "$GITHUB_OUTPUT"
           echo "Touches the AI: $ai" >> "$GITHUB_STEP_SUMMARY"
 

@@ -253,7 +253,9 @@ Set these repository secrets once (Settings → Secrets and variables → Action
 - `CLOUDFLARE_ACCOUNT_ID`
 - `ADMIN_TOKEN`
 
-**Alerts:** every day at 08:15 (São Paulo), `.github/workflows/alert.yml` checks the site and the agent. It looks at the scheduled steps, failed or unfinished runs, failing feeds and the LLM fallback rate. If anything is wrong, it opens or updates a GitHub issue labeled `agent-alert` and assigns it to the owner, which sends an e-mail. It closes the issue by itself once checks pass again.
+**Alerts:** every hour (GitHub starts scheduled runs hours late, so one daily check arrived in the afternoon), `.github/workflows/alert.yml` checks the site and the agent. It looks at the scheduled steps, failed or unfinished runs, failing feeds and the LLM fallback rate. If anything is wrong, it opens or updates a GitHub issue labeled `agent-alert` and assigns it to the owner, which sends an e-mail. It closes the issue by itself once checks pass again.
+
+**Weekly production eval:** every Sunday the `eval` workflow runs the golden sets on production, compares them with the last recorded run and with fixed floors (`evals/weekly.ts`), and opens an `eval-alert` issue when quality drops or the evals can't finish. Hosted models can change without any commit here.
 
 **Operations (one click):** Actions → **ops** → *Run workflow*. Choose one of:
 - `enrich`

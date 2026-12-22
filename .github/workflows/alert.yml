@@ -1,12 +1,14 @@
 name: alert
 
-# Daily check after the 07:00–07:50 (BRT) pipeline. If something is wrong, opens (or updates) a
-# GitHub issue labeled "agent-alert" and assigns the repo owner, so GitHub e-mails them.
+# Health check every hour. If something is wrong, opens (or updates) a GitHub issue labeled
+# "agent-alert" and assigns the repo owner, so GitHub e-mails them.
+# Why hourly: GitHub starts scheduled runs hours late (4 to 9 h in December 2026), so one daily check at
+# 08:15 told us in the afternoon. A late run is fine when another one is always about to start.
 # When everything is healthy again, the open alert is closed automatically.
 # The issue is public: it contains counts and check names only, never error messages or data.
 on:
   schedule:
-    - cron: "15 11 * * *" # 08:15 America/Sao_Paulo
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -46,11 +48,27 @@ jobs:
           set -uo pipefail
           problems=()
 
-          code() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@"; }
+          # While the pipeline runs (10:00 and 22:00 UTC, 50 minutes), pending items are normal: leave it to the next check.
+          hour=$(date -u +%H)
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && { [ "$hour" = "10" ] || [ "$hour" = "22" ]; }; then
+            echo "The pipeline is running; skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # A single network hiccup is not an incident.
+          code() {
+            local c
+            for _ in 1 2 3; do
+              c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@")
+              [ "$c" = "200" ] && break
+              sleep 10
+            done
+            echo "$c"
+          }
           [ "$(code "$SITE/")" = "200" ] || problems+=("Site home page is not returning 200")
           [ "$(code "$SITE/api/items?days=7")" = "200" ] || problems+=("Public API /api/items is not returning 200")
 
-          h=$(curl -sS --fail --max-time 30 -H "Authorization: Bearer $ADMIN_TOKEN" "$SITE/api/admin/health" || echo "")
+          h=$(curl -sS --fail --retry 2 --retry-delay 10 --retry-all-errors --max-time 30 -H "Authorization: Bearer $ADMIN_TOKEN" "$SITE/api/admin/health" || echo "")
           if [ -z "$h" ]; then
             problems+=("Admin health endpoint unreachable (check the deploy and ADMIN_TOKEN)")
           else
@@ -69,7 +87,7 @@ jobs:
             [ "$failed" -eq 0 ] || problems+=("$failed pipeline step(s) failed in the last 24 h")
             [ "$unfinished" -le 0 ] || problems+=("$unfinished pipeline step(s) never finished (crash or CPU/time limit?)")
             [ "$bad" -le 5 ] || problems+=("$bad of $((ok + bad)) feeds are failing")
-            [ "$pending" -le 10 ] || problems+=("$pending items are still waiting for a summary after the 07:00 run (AI quota used up? run ops > usage)")
+            [ "$pending" -le 10 ] || problems+=("$pending items are still waiting for a summary after the last run (AI quota used up? run ops > usage)")
             total=$((llm + fb))
             if [ "$total" -ge 5 ] && [ $((fb * 100 / total)) -gt 20 ]; then
               problems+=("$fb of $total items in the last 24 h fell back to heuristics (LLM failing? model retired? quota?)")
@@ -101,9 +119,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh label create agent-alert --color d73a4a --description "Automatic alert from the daily health check" --force >/dev/null
+          gh label create agent-alert --color d73a4a --description "Automatic alert from the health check" --force >/dev/null
+          # The same problems (numbers aside) are reported again only once a day, not every hour.
+          print=$(sed 's/[0-9]\+/N/g' problems.md | sha256sum | cut -c1-16)
+          existing=$(gh issue list --label agent-alert --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            last=$(gh issue view "$existing" --json body,createdAt,comments \
+              --jq '[{body, at: .createdAt}] + [.comments[] | {body, at: .createdAt}] | map(select(.body | contains("<!-- problems:"))) | last | "\(.at) \(.body | capture("<!-- problems:(?<p>[0-9a-f]+)").p)"' || true)
+            if [ "${last#* }" = "$print" ] && [ $(( $(date +%s) - $(date -d "${last%% *}" +%s) )) -lt 82800 ]; then
+              echo "Already reported in #$existing; nothing new." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
           {
-            echo "The daily health check ($(date -u +'%Y-%m-%d %H:%M') UTC) found problems:"
+            echo "<!-- problems:$print -->"
+            echo "The health check ($(date -u +'%Y-%m-%d %H:%M') UTC) found problems:"
             echo
             cat problems.md
             echo
@@ -112,7 +142,6 @@ jobs:
             echo "Details (token required): \`GET /api/admin/health\` or **Actions → ops → health**."
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } > body.md
-          existing=$(gh issue list --label agent-alert --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body-file body.md
           else
@@ -125,5 +154,5 @@ jobs:
         run: |
           set -euo pipefail
           for n in $(gh issue list --label agent-alert --state open --json number --jq '.[].number'); do
-            gh issue close "$n" --comment "✅ Recovered: the daily health check passed on $(date -u +'%Y-%m-%d %H:%M') UTC."
+            gh issue close "$n" --comment "✅ Recovered: the health check passed on $(date -u +'%Y-%m-%d %H:%M') UTC."
           done
