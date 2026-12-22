@@ -30,7 +30,8 @@ export const clientNetwork = (req: Request) => networkKey(req.headers.get("cf-co
 
 /**
  * Per-minute burst limit with the Workers Rate Limiting binding: no database access, and the key is never
- * stored by us. Without the binding (tests, other hosts), or if it fails, the request goes on: the daily
+ * stored by us. It is approximate: measured on a preview, it stopped part of a parallel burst (20 at a time)
+ * and none of 150 requests sent one after the other. Treat it as a brake, never as the only control. Without the binding (tests, other hosts), or if it fails, the request goes on: the daily
  * limits kept in D1 still apply.
  */
 export async function withinBurst(limiter: RateLimit | undefined, req: Request): Promise<boolean> {

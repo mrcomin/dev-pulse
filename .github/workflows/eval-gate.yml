@@ -117,11 +117,8 @@ jobs:
           status() { curl -s -o /dev/null -D - "$URL/api/items?days=7&limit=300" | tr -d '\r' | awk -F': ' 'tolower($1) == "cf-cache-status" { print $2 }'; }
           status > /dev/null; sleep 2
           echo "- Workers Cache on a repeated request: $(status)" >> "$GITHUB_STEP_SUMMARY"
-          limited=0
-          for i in $(seq 1 60); do
-            [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/search?q=burst$i")" = "429" ] && limited=$((limited + 1))
-          done
-          echo "- Burst of 60 different searches: $limited stopped with 429" >> "$GITHUB_STEP_SUMMARY"
+          limited=$(curl -s --parallel --parallel-max 20 -o /dev/null -w '%{http_code}\n' "$URL/api/search?q=burst[1-300]" | grep -c 429 || true)
+          echo "- Parallel burst of 300 different searches: $limited stopped with 429 (the limit is approximate)" >> "$GITHUB_STEP_SUMMARY"
           tail -2 "$GITHUB_STEP_SUMMARY"
 
       - name: Evals on production (main)
