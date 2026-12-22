@@ -30,7 +30,7 @@ test.describe("home", () => {
     await page.locator('.lang-switch button[data-lang="en"]').click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator(".hero h1")).toContainText("updates");
-    await expect(page.locator('.lang-switch button[data-lang="en"]')).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator('.lang-switch button[data-lang="en"]')).toHaveAttribute("aria-pressed", "true");
     await page.locator("#theme-btn").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", /light|dark/);
   });
@@ -42,7 +42,7 @@ test.describe("navigation", () => {
     for (const sel of ['[data-mode="foryou"]', '[data-page="quality"]', '[data-mode="home"]']) {
       const btn = page.locator(`.tabs button${sel}`);
       await btn.click();
-      await expect(btn).toHaveAttribute("aria-selected", "true");
+      await expect(btn).toHaveAttribute("aria-current", "page");
       await expect
         .poll(async () => {
           const [b, pill] = await Promise.all([btn.boundingBox(), page.locator(".tabs .seg-pill").boundingBox()]);
