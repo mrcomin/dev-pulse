@@ -1,5 +1,5 @@
-import { canonicalUrl, itemId, parseFeed, readLimited } from "./feeds";
-import { enrichItem, PROMPT_VERSION } from "./enrich";
+import { canonicalUrl, itemId, parseFeed, readLimited, selectFresh } from "./feeds";
+import { enrichItem, fallbackEnrichment, PROMPT_VERSION, type EnrichOutcome } from "./enrich";
 import { fetchArticleText, shouldFetchPage } from "./article";
 import {
   assignClusters, DEFAULT_THRESHOLD, EMBED_MODEL, embeddingText, readEmbeddings, VECTOR_RETENTION_DAYS,
@@ -45,6 +45,12 @@ export const CALLS_PER_ITEM_WORST_CASE = 4;
 
 /** A claim older than this is considered abandoned (the run that took it crashed or timed out). */
 export const CLAIM_TTL_MS = 20 * 60_000;
+
+/** An item gets this many tries before it is stored without the AI. */
+export const MAX_ATTEMPTS = 3;
+
+/** D1 accepts at most 100 bound parameters per query; keep a margin. */
+export const RETENTION_BATCH = 90;
 const USER_AGENT = "DevPulse/0.1 (+https://github.com/; daily tech digest bot)";
 
 export interface StepReport {
@@ -80,10 +86,7 @@ async function ingestSource(env: Env, source: Source, now: Date): Promise<number
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const entries = parseFeed(await readLimited(res));
 
-    const fresh = entries
-      .filter((e) => !e.publishedAt || now.getTime() - Date.parse(e.publishedAt) <= maxAgeMs)
-      .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
-      .slice(0, maxPerFeed);
+    const fresh = selectFresh(entries, now, maxAgeMs, maxPerFeed);
 
     let inserted = 0;
     if (fresh.length) {
@@ -138,6 +141,8 @@ interface PendingRow {
   snippet_raw: string;
   hint_area: string;
   hint_techs: string;
+  status: string;
+  attempts: number;
 }
 
 /** Sends pending items through the LLM while the budget allows, and stores the structured result. */
@@ -147,10 +152,10 @@ async function enrichPending(env: Env, limit: number, budget: Budget, report: St
   const now = new Date();
   const staleClaim = new Date(now.getTime() - CLAIM_TTL_MS).toISOString();
   const { results: candidates } = await env.DB.prepare(
-    `SELECT id, url, source_name, title_raw, snippet_raw, hint_area, hint_techs
-       FROM items WHERE status IN ('pending', 'refresh') AND attempts < 3
+    `SELECT id, url, source_name, title_raw, snippet_raw, hint_area, hint_techs, status, attempts
+       FROM items WHERE status IN ('pending', 'refresh') AND attempts < ${MAX_ATTEMPTS}
         AND (claimed_at IS NULL OR claimed_at < ?)
-      ORDER BY status = 'refresh', published_at DESC LIMIT ?`,
+      ORDER BY status = 'refresh', attempts, published_at DESC LIMIT ?`,
   ).bind(staleClaim, limit).all<PendingRow>();
   if (!candidates.length) return;
   const llm = createLlm(env, () => budget.spend()); // before claiming: a config error must not leave claims behind
@@ -184,25 +189,40 @@ async function enrichPending(env: Env, limit: number, budget: Budget, report: St
       const useArticle = article.length > row.snippet_raw.length;
       const content = useArticle ? article : row.snippet_raw;
 
-      let out;
+      const input = {
+        title: row.title_raw,
+        snippet: row.snippet_raw,
+        content,
+        url: row.url,
+        sourceName: row.source_name,
+        hintArea: row.hint_area,
+        hintTechs: JSON.parse(row.hint_techs) as string[],
+      };
+      let out: EnrichOutcome;
+      let deferred = false;
       try {
-        out = await enrichItem(llm, {
-          title: row.title_raw,
-          snippet: row.snippet_raw,
-          content,
-          url: row.url,
-          sourceName: row.source_name,
-          hintArea: row.hint_area,
-          hintTechs: JSON.parse(row.hint_techs) as string[],
-        });
+        out = await enrichItem(llm, input);
       } catch (e) {
-        if (e instanceof RetryLaterError) {
-          // Temporary limit: leave this and the remaining items pending for the next step.
-          report.deferred++;
-          report.note = e.message.slice(0, 200);
+        if (!(e instanceof RetryLaterError)) throw e;
+        // Temporary limit: leave the remaining items pending for the next step.
+        report.deferred++;
+        report.note = e.message.slice(0, 200);
+        if (!e.timedOut) break; // quota or rate limit: not this item's fault, no attempt is counted
+        // Every model timed out on this item. Count the attempt, so it goes behind the others in the queue.
+        if (row.attempts + 1 < MAX_ATTEMPTS || row.status === "refresh") {
+          // A published item that keeps timing out simply keeps the brief it already has.
+          const giveUp = row.attempts + 1 >= MAX_ATTEMPTS;
+          await env.DB.prepare(`UPDATE items SET attempts = attempts + 1, status = ?, claimed_at = NULL WHERE id = ?`)
+            .bind(giveUp ? "done" : row.status, row.id).run();
+          handled.add(row.id);
           break;
         }
-        throw e;
+        // Last attempt: publish it without the AI instead of leaving it in the queue forever.
+        deferred = true;
+        out = {
+          enrichment: fallbackEnrichment(input), source: "fallback", model: null,
+          inputTokens: 0, outputTokens: 0, latencyMs: 0, error: e.message.slice(0, 300),
+        };
       }
       const e = out.enrichment;
       const status = e.relevant ? "done" : "skipped";
@@ -228,6 +248,7 @@ async function enrichPending(env: Env, limit: number, budget: Budget, report: St
       if (status === "skipped") report.itemsSkipped++;
       else if (out.source === "fallback") report.itemsFallback++;
       else report.itemsEnriched++;
+      if (deferred) break; // the models are slow right now: let the next step continue
     }
   } finally {
     // Items we claimed but did not get to (budget, deadline, temporary limit) go back to the queue now.
@@ -302,8 +323,8 @@ async function clusterPending(env: Env, budget: Budget, report: StepReport) {
   if (budget.remaining >= 1) {
     const cutoff = new Date(Date.now() - VECTOR_RETENTION_DAYS * 86_400_000).toISOString();
     const { results: old } = await env.DB.prepare(
-      `SELECT id FROM items WHERE embedded_at IS NOT NULL AND vector_deleted_at IS NULL AND published_at < ? LIMIT 200`,
-    ).bind(cutoff).all<{ id: string }>();
+      `SELECT id FROM items WHERE embedded_at IS NOT NULL AND vector_deleted_at IS NULL AND published_at < ? LIMIT ?`,
+    ).bind(cutoff, RETENTION_BATCH).all<{ id: string }>();
     if (old.length) {
       budget.spend();
       await env.VECTORS.deleteByIds(old.map((o) => o.id));

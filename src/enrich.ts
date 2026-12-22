@@ -173,19 +173,40 @@ export function parseLenient(json: string): unknown {
 }
 
 /**
+ * Real HTML only. Code such as `Span<T>` or `List<string>`, components such as `<Button>` and comparisons
+ * such as "a < b" are part of the news and must survive. (The page renders text with textContent, so this is
+ * about clean text and defense in depth, not the only thing between a tag and the browser.)
+ */
+const HTML_TAGS = [
+  // active or embedded content, in any case
+  /<\/?(?:script|style|iframe|object|embed|svg|img|frame|frameset|base|meta)(?=[\s/>])[^>]*>/gi,
+  // common markup, lowercase only: <U> or <S> is a type parameter
+  /<\/?(?:a|b|blockquote|body|br|center|code|div|em|font|form|h[1-6]|head|hr|html|i|li|ol|p|pre|s|small|span|strong|sub|sup|table|tbody|td|th|thead|tr|u|ul)(?=[\s/>])[^>]*>/g,
+  // any tag with attributes
+  /<[a-z][a-z0-9-]*\s+[a-z-]+\s*=[^>]*>/gi,
+];
+/** Removes tags until none is left, so a nested "<scr<b>ipt>" can't rebuild one. Comments go too. */
+function stripTags(text: string): string {
+  let out = text;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = HTML_TAGS.reduce((t, re) => t.replace(re, ""), out.replace(/<!--[\s\S]*?-->/g, ""));
+  }
+  return out;
+}
+
+/**
  * Cleans model-written text before it is stored and shown:
  * removes control characters and any link the model may have written.
  * A prompt-injected feed could try to make the summary say "log in at evil.example" —
  * the only link a card ever shows is the original feed URL, never one from the model.
  */
 export function cleanText(text: string): string {
-  return text
+  const plain = text
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, "")
     .replace(/\b(?:https?|ftp|javascript|vbscript):\S*|\bdata:[a-z]+\/\S*/gi, "")
-    .replace(/\bwww\.\S+/gi, "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\bwww\.\S+/gi, "");
+  return stripTags(plain).replace(/\s+/g, " ").trim();
 }
 
 /**
