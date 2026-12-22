@@ -86,7 +86,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.EVAL_TOKEN }} # limited: eval endpoints only
         run: |
           node scripts/ai-usage.mjs --markdown >> "$GITHUB_STEP_SUMMARY" || true
           node scripts/ai-usage.mjs --post https://dev-pulse.mrclab.workers.dev || true
@@ -126,7 +126,7 @@ jobs:
       - name: Evals on production (main)
         env:
           DEVPULSE_URL: ${{ env.PROD }}
-          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.EVAL_TOKEN }} # limited: eval endpoints only
           EVAL_OUT: out/base
         run: |
           npm run eval && npm run eval:dedup && npm run eval:ask
@@ -136,7 +136,7 @@ jobs:
       - name: Evals on this PR (preview)
         env:
           DEVPULSE_URL: ${{ steps.preview.outputs.url }}
-          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.EVAL_TOKEN }} # limited: eval endpoints only
           EVAL_OUT: out/pr
         run: npm run eval && npm run eval:dedup && npm run eval:ask && npm run eval:faith
 

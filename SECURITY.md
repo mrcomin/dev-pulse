@@ -13,7 +13,8 @@ Please use **GitHub → Security → Report a vulnerability** (private vulnerabi
 | `GET /api/items`, `/api/search`, `/api/taxonomy`, `/api/health`, `/api/stats` (aggregates only, cached 10 min) | Anyone |
 | `GET /pt/n/:id`, `/en/n/:id`, `/feed.xml`, `/en/feed.xml`, `/sitemap.xml` | Anyone |
 | `POST /api/ask`, `/api/waitlist`, `/api/hit` (page-view counter) | Anyone, within the limits below |
-| `/api/admin/*` (manual runs, eval endpoints, eval history writes, detailed health) | Holder of `ADMIN_TOKEN` |
+| `/api/admin/*` (manual runs, eval endpoints, eval history writes, detailed health, waitlist, visits) | Holder of `ADMIN_TOKEN` |
+| The eval endpoints only (run the AI on a given text, record scores and usage) | Holder of `EVAL_TOKEN` |
 | PR preview versions (eval gate) | Created only for PRs from this repository, never from forks. They use the production database, so their public URLs exist only while the gate runs |
 | Feed content (RSS/Atom) | Whoever controls, or compromises, one of the 65 sources |
 | LLM output | Indirectly, anyone who can put text in a feed (prompt injection) |
@@ -48,7 +49,7 @@ Please use **GitHub → Security → Report a vulnerability** (private vulnerabi
 | **Vulnerable dependencies** | `npm audit --audit-level=high` runs in CI. Dependabot opens weekly update PRs for npm and GitHub Actions. Actions are pinned to a commit, so a moved tag can't change what runs next to the secrets. | `.github/` |
 | **Leaked secrets** | Secrets live only in Cloudflare (`wrangler secret put`). `.dev.vars` is git-ignored. No keys are needed for the default LLM. | `.gitignore` |
 | **Over-privileged CI** | Workflow tokens are read-only, except three: `alert` and `eval` can write issues, and `eval-gate` can comment on PRs. Credentials are not persisted after checkout. | `.github/workflows/` |
-| **Secrets leaking from CI** | `deploy`, `ops`, `alert`, `eval` and `models` use secrets and never run for pull requests. `eval-gate` does run a PR's code with secrets, so it only accepts branches of this repository, never forks, not even in a manual run. Secrets are given to the steps that need them, never to `npm ci`, which also skips install scripts there. They reach the shell through `env`, never interpolated into commands. The `ops` logs are public on a public repo, so they show counts only, never error details. | `.github/workflows/` |
+| **Secrets leaking from CI** | `deploy`, `ops`, `alert`, `eval` and `models` use secrets and never run for pull requests. `eval-gate` does run a PR's code with secrets, so it only accepts branches of this repository, never forks, not even in a manual run. The eval workflows get `EVAL_TOKEN`, not `ADMIN_TOKEN`, so they can't read the waitlist or run the pipeline. `eval-gate` still needs a Cloudflare token that can upload the Worker, so opening a PR from a branch here remains a trusted action. Secrets are given to the steps that need them, never to `npm ci`, which also skips install scripts there. They reach the shell through `env`, never interpolated into commands. The `ops` logs are public on a public repo, so they show counts only, never error details. | `.github/workflows/` |
 | **Over-scoped deploy token** | The Cloudflare API token is limited to Workers Scripts, D1 and Vectorize on one account, and the D1 id is resolved at deploy time instead of being committed. | `README.md` |
 
 The code-level controls are tested in `test/security.test.ts` and `test/limits.test.ts`.

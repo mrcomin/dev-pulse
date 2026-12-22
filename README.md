@@ -246,12 +246,13 @@ curl -X POST "http://localhost:8787/api/admin/run?slice=0" -H "Authorization: Be
 **Deploy (automatic):** every merge to `main` that passes CI is deployed by `.github/workflows/deploy.yml`. The workflow:
 - applies the D1 migrations
 - runs `wrangler deploy`
-- syncs `ADMIN_TOKEN`
+- syncs `ADMIN_TOKEN` and `EVAL_TOKEN`
 
 Set these repository secrets once (Settings → Secrets and variables → Actions):
 - `CLOUDFLARE_API_TOKEN`, with permissions *Workers Scripts: Edit*, *D1: Edit*, *Vectorize: Edit* and *Account Settings: Read*
 - `CLOUDFLARE_ACCOUNT_ID`
-- `ADMIN_TOKEN`
+- `ADMIN_TOKEN` (32+ random characters)
+- `EVAL_TOKEN` (another one, 32+ random characters: the eval workflows use it, and it only opens the eval endpoints)
 
 **Alerts:** every hour (GitHub starts scheduled runs hours late, so one daily check arrived in the afternoon), `.github/workflows/alert.yml` checks the site and the agent. It looks at the scheduled steps, failed or unfinished runs, failing feeds and the LLM fallback rate. If anything is wrong, it opens or updates a GitHub issue labeled `agent-alert` and assigns it to the owner, which sends an e-mail. It closes the issue by itself once checks pass again.
 

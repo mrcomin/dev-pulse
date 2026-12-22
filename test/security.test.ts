@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAdmin, MIN_ADMIN_TOKEN_LENGTH, parseItemsQuery, safeEqual } from "../src/api";
+import { isAdmin, mayUse, MIN_ADMIN_TOKEN_LENGTH, parseItemsQuery, safeEqual } from "../src/api";
 import { cleanText, validate } from "../src/enrich";
 import { parseFeed, readLimited, stripDoctype } from "../src/feeds";
 
@@ -147,5 +147,24 @@ describe("prompt-injection detector", () => {
     );
     expect(out.suspicious).toBe(true);
     expect(out.enrichment.importance).toBe(3);
+  });
+});
+
+describe("limited eval token", () => {
+  const env = { ADMIN_TOKEN: "a".repeat(40), EVAL_TOKEN: "e".repeat(40) };
+  const may = (method: string, path: string, token: string, e: { ADMIN_TOKEN?: string; EVAL_TOKEN?: string } = env) =>
+    mayUse(new Request(`https://x.dev${path}`, { method, headers: { authorization: `Bearer ${token}` } }), path, e);
+
+  it("opens the eval endpoints and nothing else", () => {
+    for (const r of ["enrich", "similarity", "ask", "judge", "evals", "usage"]) expect(may("POST", `/api/admin/${r}`, env.EVAL_TOKEN), r).toBe(true);
+    for (const [m, r] of [["GET", "waitlist"], ["GET", "waitlist.csv"], ["GET", "visits"], ["GET", "health"], ["POST", "run"], ["POST", "requeue"], ["GET", "evals"], ["POST", "ask/"], ["POST", "anything-new"]] as const)
+      expect(may(m, `/api/admin/${r}`, env.EVAL_TOKEN), `${m} ${r}`).toBe(false);
+  });
+
+  it("keeps the admin token working everywhere, and a missing or short eval token closed", () => {
+    expect(may("GET", "/api/admin/waitlist.csv", env.ADMIN_TOKEN)).toBe(true);
+    expect(may("POST", "/api/admin/enrich", env.ADMIN_TOKEN)).toBe(true);
+    expect(may("POST", "/api/admin/enrich", "", { ADMIN_TOKEN: env.ADMIN_TOKEN })).toBe(false);
+    expect(may("POST", "/api/admin/enrich", "short", { ...env, EVAL_TOKEN: "short" })).toBe(false);
   });
 });
