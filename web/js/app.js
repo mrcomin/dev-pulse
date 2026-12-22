@@ -70,6 +70,13 @@ const el = (tag, props = {}, ...children) => {
   return node;
 };
 
+/** Says one short sentence to screen readers, in place of having them read the whole page again. */
+function announce(text) {
+  const box = $("#announce");
+  box.textContent = "";
+  requestAnimationFrame(() => (box.textContent = text));
+}
+
 function persist() {
   store.set("lang", state.lang);
   store.set("theme", state.theme);
@@ -264,10 +271,12 @@ function renderHome(root) {
   const chip = (id, label, n, icon) => {
     const b = el("button", { type: "button", className: "chip" }, icon ? el("span", { className: "dot", ariaHidden: "true" }) : null, el("span", { textContent: label }), el("b", { textContent: String(n) }));
     b.dataset.area = id;
+    b.dataset.focus = `area:${id}`;
     b.setAttribute("aria-pressed", String(state.homeArea === id));
     b.addEventListener("click", () => {
       state.homeArea = id;
       render();
+      announce(`${label}: ${t().items(n)}`);
     });
     return b;
   };
@@ -319,7 +328,12 @@ function runSearch(q) {
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((d) => seq === searchSeq && (state.search = { q, items: d.items, loading: false, error: false }))
     .catch(() => seq === searchSeq && (state.search = { q, items: [], loading: false, error: true }))
-    .finally(() => seq === searchSeq && render());
+    .finally(() => {
+      if (seq !== searchSeq) return;
+      render();
+      const { items, error } = state.search;
+      announce(error ? t().error : items?.length ? t().searchResults(items.length, q.trim()) : t().searchEmpty);
+    });
 }
 
 function searchBox() {
@@ -385,7 +399,8 @@ function renderForYou(root) {
     editBtn,
   );
 
-  const kind = el("select", { className: "select", ariaLabel: "Type" }, new Option(t().kindAny, "any"), ...Object.entries(t().kinds).map(([id, label]) => new Option(label, id)));
+  const kind = el("select", { className: "select", ariaLabel: t().kindLabel }, new Option(t().kindAny, "any"), ...Object.entries(t().kinds).map(([id, label]) => new Option(label, id)));
+  kind.dataset.focus = "kind";
   kind.value = state.view.kind;
   kind.addEventListener("change", () => {
     state.view.kind = kind.value;
@@ -393,6 +408,7 @@ function renderForYou(root) {
     render();
   });
   const fav = el("input", { type: "checkbox", checked: state.view.onlyFav });
+  fav.dataset.focus = "only-fav";
   fav.addEventListener("change", () => {
     state.view.onlyFav = fav.checked;
     persist();
@@ -421,6 +437,7 @@ function renderPrefs() {
     const favs = a.techs.filter((x) => prefs.favTechs.includes(x.id)).length;
 
     const cb = el("input", { type: "checkbox", checked: on, className: "sr-only" });
+    cb.dataset.focus = `pref:${a.id}`;
     cb.addEventListener("change", () => {
       ensurePrefs();
       state.prefs.areas = cb.checked ? [...state.prefs.areas, a.id] : state.prefs.areas.filter((x) => x !== a.id);
@@ -439,6 +456,7 @@ function renderPrefs() {
     for (const tech of a.techs) {
       const isFav = prefs.favTechs.includes(tech.id);
       const b = el("button", { type: "button", className: `tech-chip${isFav ? " fav" : ""}`, disabled: !on, textContent: `${isFav ? "★" : "☆"} ${tech.name}` });
+      b.dataset.focus = `tech:${a.id}:${tech.id}`;
       b.setAttribute("aria-pressed", String(isFav));
       b.addEventListener("click", () => {
         ensurePrefs();
@@ -516,9 +534,12 @@ function renderDetail(root, id) {
     el("time", { dateTime: item.publishedAt, textContent: ago(item.publishedAt) }),
   );
 
+  // Focus target when the story opens from a list (click handler below).
+  const title = el("h1", { textContent: item.title[L] || item.title.en, tabIndex: -1 });
+  title.dataset.focus = "story-title";
   article.append(
     top,
-    el("h1", { textContent: item.title[L] || item.title.en }),
+    title,
     meta,
     el("p", { className: "lead", textContent: item.summary[L] || item.summary.en }),
   );
@@ -628,15 +649,15 @@ function renderChrome() {
     const v = t()[node.dataset.i18n];
     if (typeof v === "string") node.textContent = v;
   });
-  document.querySelectorAll(".lang-switch button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.lang === state.lang)));
-  document.querySelectorAll(".tabs button").forEach((b) =>
-    b.setAttribute(
-      "aria-selected",
-      String(b.dataset.page ? state.route.page === b.dataset.page : !state.route.itemId && !state.route.page && b.dataset.mode === state.view.mode),
-    ),
-  );
+  document.querySelectorAll(".lang-switch button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
+  document.querySelectorAll(".tabs button").forEach((b) => {
+    const current = b.dataset.page ? state.route.page === b.dataset.page : !state.route.itemId && !state.route.page && b.dataset.mode === state.view.mode;
+    if (current) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
   $("#days").hidden = state.route.page === "quality";
   const days = $("#days");
+  days.setAttribute("aria-label", t().period);
   days.replaceChildren(new Option(t().days1, "1"), new Option(t().days7, "7"), new Option(t().days30, "30"));
   days.value = String(state.view.days);
   $("#demo-banner").hidden = !state.demo;
@@ -649,7 +670,10 @@ function render() {
   // Keep typing in the search box while results re-render the page.
   const active = document.activeElement;
   const keep = active?.name === "news-q" ? { start: active.selectionStart, end: active.selectionEnd } : null;
+  // Every render draws the controls again: without this, keyboard focus would fall back to the top of the page.
+  const focusKey = active?.dataset?.focus;
   renderBody();
+  if (focusKey) document.querySelector(`[data-focus="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
   if (keep) {
     const input = document.querySelector(".search-input");
     input?.focus();
@@ -771,11 +795,15 @@ document.addEventListener("click", (e) => {
   history.pushState({ fromList: true }, "", href.startsWith("#") ? href : href + location.search);
   parseRoute();
   render();
+  document.querySelector('[data-focus="story-title"]')?.focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
 });
 window.addEventListener("popstate", () => {
+  const left = state.route.itemId;
   parseRoute();
   render();
+  // Back in the list: continue from the story that was open.
+  if (left && !state.route.itemId) document.querySelector(`.card h3 a[href$="${CSS.escape(left)}"]`)?.focus({ preventScroll: true });
   window.scrollTo({ top: state.route.itemId ? 0 : (history.state?.scroll ?? state.scrollBeforeDetail) });
 });
 window.addEventListener("hashchange", () => {
@@ -793,6 +821,7 @@ const askBox = createAsk({
   getStrings: () => t(),
   getLang: () => state.lang,
   getSuggestions: () => askSuggestions(),
+  announce,
   onUpdate: () => {
     if (!state.route.itemId && state.view.mode === "home") {
       const focused = document.activeElement?.name === "q";

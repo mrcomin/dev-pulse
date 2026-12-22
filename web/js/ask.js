@@ -3,7 +3,7 @@
 
 import { storyHref } from "./route.js";
 
-export function createAsk({ getStrings, getLang, getSuggestions, onUpdate }) {
+export function createAsk({ getStrings, getLang, getSuggestions, onUpdate, announce }) {
   const ITEM_HREF = (id) => storyHref(id, getLang());
   const state = { question: "", loading: false, result: null, error: null, lastAsked: "" };
   const s = () => getStrings().ask;
@@ -17,6 +17,7 @@ export function createAsk({ getStrings, getLang, getSuggestions, onUpdate }) {
     state.error = null;
     state.result = null;
     onUpdate();
+    announce(s().thinking);
     try {
       const r = await fetch("/api/ask", {
         method: "POST",
@@ -32,6 +33,7 @@ export function createAsk({ getStrings, getLang, getSuggestions, onUpdate }) {
     } finally {
       state.loading = false;
       onUpdate();
+      announce(state.error ?? String(state.result?.answer ?? "").replace(/\s*\[\d+\]/g, ""));
     }
   }
 

@@ -6,7 +6,7 @@
 const pills = new WeakMap();
 
 function activeButton(seg) {
-  return seg.querySelector('button[aria-selected="true"], button[aria-checked="true"]');
+  return seg.querySelector('button[aria-current="page"], button[aria-pressed="true"]');
 }
 
 function place(seg, animate) {
@@ -29,7 +29,7 @@ function place(seg, animate) {
   }
 }
 
-/** Call after the aria-selected / aria-checked state changes. */
+/** Call after the aria-current / aria-pressed state changes. */
 export function syncSegs() {
   document.querySelectorAll(".seg").forEach((seg) => {
     if (!pills.has(seg)) {

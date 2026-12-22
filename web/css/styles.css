@@ -146,6 +146,8 @@ button, select, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+/* Focused by script when a story opens, so screen readers start there; not a control. */
+.detail h1:focus { outline: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 
@@ -222,11 +224,11 @@ a { color: inherit; }
 }
 .seg button { position: relative; z-index: 1; }
 .seg button:hover { color: var(--text); }
-.seg button[aria-checked="true"],
-.seg button[aria-selected="true"] { color: var(--on-accent); }
+.seg button[aria-pressed="true"],
+.seg button[aria-current="page"] { color: var(--on-accent); }
 /* Without JS each active button has its own highlight; with JS one pill slides between them. */
-.seg:not(.has-pill) button[aria-checked="true"],
-.seg:not(.has-pill) button[aria-selected="true"] { background: var(--accent); }
+.seg:not(.has-pill) button[aria-pressed="true"],
+.seg:not(.has-pill) button[aria-current="page"] { background: var(--accent); }
 .seg-pill {
   position: absolute;
   top: 0;
@@ -769,8 +771,8 @@ dialog::backdrop { background: rgb(8 9 20 / 0.55); backdrop-filter: blur(4px); }
 /* =========================================================
    Quality page (#/quality)
    ========================================================= */
-.foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
-.foot a:hover { text-decoration: underline; }
+.foot a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+.foot a:hover { text-decoration-thickness: 2px; }
 .quality { display: grid; gap: 18px; margin-top: 18px; }
 .q-section { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px 24px; min-width: 0; }
 .q-section h2 { margin: 0 0 16px; font-size: 1.05rem; font-weight: 500; letter-spacing: -0.01em; }
