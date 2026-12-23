@@ -11,6 +11,7 @@ import { publicStats, saveEvalRun, saveUsage } from "./stats";
 import { DEFAULT_JUDGE_MODEL, JudgeInput, judgeBrief } from "./judge";
 import { recordHit, visitsReport } from "./visits";
 import { queryTerms, rank, SEARCH_DAYS, toDoc, type SearchDoc } from "./search";
+import { healthResponse } from "./health";
 import { clientNetwork, withinBurst } from "./net";
 
 /** Headers sent on every API response. */
@@ -376,10 +377,8 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
     if (path === "/api/stats") return cachedStats(url, env, ctx);
     if (path === "/api/search") return searchItems(req, url, env, ctx);
     if (path === "/api/health") {
-      // Public view: only "is it alive". Error details stay behind the admin token.
-      const last = await env.DB.prepare(`SELECT finished_at, error IS NULL AS ok FROM runs ORDER BY id DESC LIMIT 1`)
-        .first<{ finished_at: string | null; ok: number }>();
-      return json({ ok: last ? Boolean(last.ok) : null, lastRunAt: last?.finished_at ?? null });
+      // For the uptime monitor: 200 or 503, with categories only. Error details stay behind the admin token.
+      return healthResponse(env.DB, url.origin);
     }
   }
 
