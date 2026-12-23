@@ -1,6 +1,6 @@
 name = "dev-pulse"
 main = "src/index.ts"
-compatibility_date = "2024-12-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # PR previews (eval gate) run the PR's code on the production database, so their public URLs exist only

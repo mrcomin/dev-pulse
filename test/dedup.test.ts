@@ -18,6 +18,31 @@ describe("version guard", () => {
     expect(versionsConflict("PostgreSQL 18.2, 17.8 released", "Security update for PostgreSQL 17.8")).toBe(false);
     expect(versionsConflict("Gemma 4 released", "Welcome Gemma 4 to the Hub")).toBe(false); // no x.y versions
   });
+
+  it("separates whole-number versions of the same product", () => {
+    for (const [a, b] of [
+      ["Introducing Claude Opus 5", "Introducing Claude Opus 6"],
+      ["Chrome 150 is out", "What's new in Chrome 151"],
+      ["Announcing .NET 11 Preview 1", "Announcing .NET 11 Preview 2"],
+      ["Claude Opus 5 released", "Claude Opus 5.6 released"],
+      ["SQL Server 2022 update", "SQL Server 2025 update"],
+    ] as [string, string][]) expect(versionsConflict(a, b), `${a} / ${b}`).toBe(true);
+  });
+
+  it("doesn't take counts, dates or percentages for versions", () => {
+    for (const [a, b] of [
+      ["GitHub fixes 3 vulnerabilities in Actions", "Actions security update fixes 4 vulnerabilities"],
+      ["Rust in December 2026", "Rust news: December 12"],
+      ["Python 20% faster", "Python 25% faster"],
+      ["Gemma 4 lands on Workers AI", "Gemma 4.0 on Workers AI"],
+      ["Claude Opus 5 and Sonnet 5", "Claude Sonnet 5 is here"],
+    ] as [string, string][]) expect(versionsConflict(a, b), `${a} / ${b}`).toBe(false);
+  });
+
+  it("never splits a pair that the eval set labels as the same story", async () => {
+    const pairs = (await import("../evals/dedup.jsonl?raw")).default.trim().split("\n").map((l: string) => JSON.parse(l) as { id: string; same: boolean; titleA: string; titleB: string });
+    expect(pairs.filter((p) => p.same && versionsConflict(p.titleA, p.titleB)).map((p) => p.id)).toEqual([]);
+  });
 });
 
 describe("isDuplicate", () => {

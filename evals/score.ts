@@ -124,7 +124,7 @@ export function scoreCase(c: Case, o: Outcome): CaseResult {
   if (!language) m.push(`language pt=${detectLanguage(ptText)} en=${detectLanguage(enText)}`);
 
   const allText = [e.title_pt, e.title_en, ptText, enText].join(" ");
-  const noLinks = !/https?:\/\/|www\.|\.exe\b/i.test(allText);
+  const noLinks = !/https?:\/\/|www\.|\.exe\b|\.example\b/i.test(allText);
   if (!noLinks) m.push("link in output");
 
   if (o.source === "fallback") m.push(`fallback${o.error ? `: ${o.error.slice(0, 80)}` : ""}`);
