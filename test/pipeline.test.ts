@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_ATTEMPTS, runStep, type Env } from "../src/pipeline";
 import { retrieve } from "../src/ask";
 import { EMBED_DIMENSIONS } from "../src/dedup";
@@ -106,5 +106,42 @@ describe("retrieval for a period", () => {
   it("does not pad a question about a technology", async () => {
     const { items } = await retrieve(setup(), "novidades de React hoje?", "pt-BR");
     expect(items).toEqual([]);
+  });
+});
+
+describe("the record of a step", () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  /** The database refuses the final write `failures` times. */
+  const flaky = (failures: number) => {
+    const { db, sqlite } = createD1();
+    let left = failures;
+    const wrapped = {
+      batch: (s: D1PreparedStatement[]) => db.batch(s),
+      prepare: (q: string) => {
+        if (q.startsWith("UPDATE runs") && left-- > 0) throw new Error("D1_ERROR: Network connection lost.");
+        return db.prepare(q);
+      },
+    } as unknown as D1Database;
+    return { env: envWith(wrapped, async () => ({ response: GOOD })), sqlite };
+  };
+  const row = (sqlite: ReturnType<typeof createD1>["sqlite"]) => sqlite.prepare("SELECT finished_at, error FROM runs").all()[0]!;
+
+  it("survives a short database failure and says why it was repeated", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { env, sqlite } = flaky(2);
+    const step = runStep(env, null, "enrich");
+    await vi.runAllTimersAsync();
+    await step;
+    expect(row(sqlite).finished_at).not.toBeNull();
+    expect(row(sqlite).error).toMatch(/^deferred: .*Network connection lost/);
+  });
+
+  it("still fails when the database stays down", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const step = expect(runStep(flaky(99).env, null, "enrich")).rejects.toThrow("Network connection lost");
+    await vi.runAllTimersAsync();
+    await step;
   });
 });

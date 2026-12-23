@@ -144,3 +144,10 @@ jobs:
           summary "- Items: $(echo "$h" | jq -r '[.items[] | "\(.status)/\(.enrich_source // "pending"): \(.n)"] | join(" · ")')"
           summary "- LLM, last 24h: $(echo "$h" | jq -r '.llmLast24h | "\(.n) items · avg \(.avg_latency_ms) ms (max \(.max_latency_ms)) · tokens in/out \(.avg_input_tokens)/\(.avg_output_tokens) · \(.models // "-")"')"
           summary "- LLM errors by kind: $(echo "$h" | jq -r '[.enrichErrorKinds[] | "\(.kind): \(.n)"] | join(" · ") | if . == "" then "none" else . end')"
+          # Our own log of the last steps: no messages, the job log is public.
+          summary ""
+          summary "| Step | Started (UTC) | Seconds | Result | Feeds | New | With AI |"
+          summary "|---|---|---|---|---|---|---|"
+          summary "$(echo "$h" | jq -r '.runs[] | "| \(.step) | \(.started_at[0:16]) | \(if .finished_at then ((.finished_at[0:19] + "Z" | fromdate) - (.started_at[0:19] + "Z" | fromdate)) else "-" end) | \(if .finished_at == null then "NOT FINISHED" elif .error == null then "ok" elif (.error | startswith("deferred:")) then "deferred" else "failed" end) | \(.feeds_ok)/\(.feeds_ok + .feeds_failed) | \(.items_new) | \(.items_enriched) |"')"
+          summary ""
+          summary "$(node scripts/cron-status.mjs 2>&1 || true)"

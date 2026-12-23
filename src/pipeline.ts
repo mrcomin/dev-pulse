@@ -344,6 +344,9 @@ async function clusterPending(env: Env, budget: Budget, report: StepReport) {
  * One cron step. `slice` = which group of feeds to ingest (or null to only enrich).
  * Every step is logged in the `runs` table.
  */
+const SAVE_ATTEMPTS = 4;
+const SAVE_WAIT_MS = 1000;
+
 export async function runStep(
   env: Env,
   slice: number | null,
@@ -393,13 +396,28 @@ export async function runStep(
   report.subrequests = budget.used;
   if (!error && report.note) error = `deferred: ${report.note}`;
 
-  await env.DB.prepare(
+  // On 2026-12-23 a step did its work but this last write was lost, so it looked like a crash.
+  // The database can fail for a moment: try again, and keep the reason next to the result.
+  let lost = "";
+  const save = () => env.DB.prepare(
     `UPDATE runs SET finished_at=?, feeds_ok=?, feeds_failed=?, items_new=?, items_enriched=?, items_fallback=?,
        items_skipped=?, input_tokens=?, output_tokens=?, error=? WHERE id=?`,
   ).bind(
     new Date().toISOString(), report.feedsOk, report.feedsFailed, report.itemsNew, report.itemsEnriched,
-    report.itemsFallback, report.itemsSkipped, report.inputTokens, report.outputTokens, error, run?.id ?? 0,
+    report.itemsFallback, report.itemsSkipped, report.inputTokens, report.outputTokens,
+    error ?? (lost ? `deferred: the first write of this result failed: ${lost}` : null), run?.id ?? 0,
   ).run();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await save();
+      break;
+    } catch (e) {
+      lost = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+      console.error("could not record the step", label, attempt, lost);
+      if (attempt === SAVE_ATTEMPTS) throw e;
+      await new Promise((r) => setTimeout(r, SAVE_WAIT_MS * attempt));
+    }
+  }
 
   if (error && !error.startsWith("deferred:")) throw new Error(error);
   return report;
