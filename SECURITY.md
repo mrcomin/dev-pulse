@@ -10,7 +10,7 @@ Please use **GitHub → Security → Report a vulnerability** (private vulnerabi
 
 | Surface | Who can reach it |
 |---|---|
-| `GET /api/items`, `/api/search`, `/api/taxonomy`, `/api/health`, `/api/stats` (aggregates only, cached 10 min) | Anyone |
+| `GET /api/items`, `/api/search`, `/api/taxonomy`, `/api/health` (status and kind of problem, no messages), `/api/stats` (aggregates only, cached 10 min) | Anyone |
 | `GET /pt/n/:id`, `/en/n/:id`, `/feed.xml`, `/en/feed.xml`, `/sitemap.xml` | Anyone |
 | `POST /api/ask`, `/api/waitlist`, `/api/hit` (page-view counter) | Anyone, within the limits below |
 | `/api/admin/*` (manual runs, eval endpoints, eval history writes, detailed health, waitlist, visits) | Holder of `ADMIN_TOKEN` |

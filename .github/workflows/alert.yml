@@ -3,7 +3,8 @@ name: alert
 # Health check every hour. If something is wrong, opens (or updates) a GitHub issue labeled
 # "agent-alert" and assigns the repo owner, so GitHub e-mails them.
 # Why hourly: GitHub starts scheduled runs hours late (4 to 9 h in December 2026), so one daily check at
-# 08:15 told us in the afternoon. A late run is fine when another one is always about to start.
+# 08:15 told us in the afternoon. It also skips most hourly runs (3 of about 24 ran in the first day), so the
+# first warning comes from an external uptime monitor on /api/health; this one adds the details.
 # When everything is healthy again, the open alert is closed automatically.
 # The issue is public: it contains counts and check names only, never error messages or data.
 on:

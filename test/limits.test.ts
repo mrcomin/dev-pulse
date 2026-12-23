@@ -149,7 +149,7 @@ describe("search and list", () => {
 
   it("only successful public reads may be stored by a shared cache", async () => {
     const { env } = setup({ READ_LIMIT: limiter(0), ADMIN_TOKEN: TOKEN });
-    for (const p of ["/api/items", "/api/health", "/api/admin/health", "/api/nothing"]) {
+    for (const p of ["/api/items", "/api/admin/health", "/api/nothing"]) {
       const r = await get(env, p, "https://four.test");
       expect(r.headers.get("cache-control"), p).toBe("no-store");
     }

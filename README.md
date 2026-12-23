@@ -190,7 +190,7 @@ What changed:
   - item counts by enrichment path
   - the top LLM errors, grouped
 
-  The public `/api/health` only says whether the last run succeeded. After fixing a model problem, `POST /api/admin/requeue` sends every heuristic-fallback item back through the LLM.
+  The public `/api/health` answers 200 when the agent works and 503 when it doesn't, with the kind of problem and no error messages (`src/health.ts`). After fixing a model problem, `POST /api/admin/requeue` sends every heuristic-fallback item back through the LLM.
 - **Security by design.** See [SECURITY.md](SECURITY.md) for the threat model and every control. In short:
   - Untrusted feeds have size limits and entity-expansion protection.
   - Model output is sanitized, and links never come from the LLM.
@@ -254,7 +254,9 @@ Set these repository secrets once (Settings → Secrets and variables → Action
 - `ADMIN_TOKEN` (32+ random characters)
 - `EVAL_TOKEN` (another one, 32+ random characters: the eval workflows use it, and it only opens the eval endpoints)
 
-**Alerts:** every hour (GitHub starts scheduled runs hours late, so one daily check arrived in the afternoon), `.github/workflows/alert.yml` checks the site and the agent. It looks at the scheduled steps, failed or unfinished runs, failing feeds and the LLM fallback rate. If anything is wrong, it opens or updates a GitHub issue labeled `agent-alert` and assigns it to the owner, which sends an e-mail. It closes the issue by itself once checks pass again.
+**Uptime monitor:** an external service (UptimeRobot, free) requests `/api/health` every 5 minutes and sends an e-mail when it fails: site down, a run that didn't happen, failing steps or feeds, items stuck without a summary, or the LLM falling back too often. It is outside Cloudflare and GitHub, so it also notices when either is down.
+
+**Alerts, with details:** as a second line, a few times a day (it is scheduled hourly, but GitHub skips most of those runs: 3 of about 24 in the first day), `.github/workflows/alert.yml` checks the site and the agent. It looks at the scheduled steps, failed or unfinished runs, failing feeds and the LLM fallback rate. If anything is wrong, it opens or updates a GitHub issue labeled `agent-alert` and assigns it to the owner, which sends an e-mail. It closes the issue by itself once checks pass again.
 
 **Weekly production eval:** every Sunday the `eval` workflow runs the golden sets on production, compares them with the last recorded run and with fixed floors (`evals/weekly.ts`), and opens an `eval-alert` issue when quality drops or the evals can't finish. Hosted models can change without any commit here.
 
