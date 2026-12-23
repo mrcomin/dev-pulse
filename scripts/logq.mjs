@@ -1,0 +1,4 @@
+const {CLOUDFLARE_API_TOKEN:t,CLOUDFLARE_ACCOUNT_ID:a}=process.env;
+const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${a}/workers/observability/telemetry/query`,{method:"POST",headers:{authorization:`Bearer ${t}`,"content-type":"application/json"},body:JSON.stringify({queryId:"adhoc",limit:50,view:"events",timeframe:{from:Date.parse("2026-12-23T09:59:00Z"),to:Date.parse("2026-12-23T10:09:00Z")},parameters:{datasets:["cloudflare-workers"],filters:[{key:"$metadata.service",operation:"eq",type:"string",value:"dev-pulse"}]}})});
+const b=await r.json(); console.log("LOGQ",r.status,JSON.stringify(b.errors??[]).slice(0,300));
+for(const e of b.result?.events?.events??[]){const m=e["$metadata"]??{};if(/\/api\//.test(m.trigger??""))continue;console.log("LOGQ",new Date(e.timestamp).toISOString(),m.level??"",String(m.message??m.error??"").replace(/https?:\S+/g,"<url>").slice(0,300));}

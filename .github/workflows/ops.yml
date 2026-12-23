@@ -150,4 +150,4 @@ jobs:
           summary "|---|---|---|---|---|---|---|"
           summary "$(echo "$h" | jq -r '.runs[] | "| \(.step) | \(.started_at[0:16]) | \(if .finished_at then ((.finished_at[0:19] + "Z" | fromdate) - (.started_at[0:19] + "Z" | fromdate)) else "-" end) | \(if .finished_at == null then "NOT FINISHED" elif .error == null then "ok" elif (.error | startswith("deferred:")) then "deferred" else "failed" end) | \(.feeds_ok)/\(.feeds_ok + .feeds_failed) | \(.items_new) | \(.items_enriched) |"')"
           summary ""
-          summary "$(node scripts/cron-status.mjs 2>&1 || true)"
+          node scripts/logq.mjs || true
