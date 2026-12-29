@@ -1,0 +1,22 @@
+name: visit-probe
+on:
+  push:
+    branches: [probe/visit-counter]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - env:
+          ADMIN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          S=https://dev-pulse.mrclab.workers.dev
+          total() { curl -s -H "Authorization: Bearer $ADMIN" $S/api/admin/visits | jq -c '.total'; }
+          echo "RES before $(total)"
+          echo "RES hit $(curl -s -o /dev/null -w '%{http_code}' -X POST $S/api/hit -H 'content-type: application/json' -A 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140 Safari/537.36' -d '{"page":"home"}')"
+          sleep 5; echo "RES after $(total)"
+          echo "RES health $(curl -s -w ' %{http_code}' $S/api/health)"
+          curl -s $S/ | grep -oE 'js/app[^"]*' | head -2 | sed 's/^/RES /'
+          for p in /js/app.js /js/visits.js /js/route.js /feed.xml /sitemap.xml; do echo "RES $p $(curl -s -o /dev/null -w '%{http_code}' $S$p)"; done
