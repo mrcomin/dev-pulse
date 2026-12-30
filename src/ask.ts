@@ -1,3 +1,4 @@
+import { newsNow } from "./now";
 import { z } from "zod";
 import { AREAS } from "./taxonomy";
 import { cleanText, extractJson, looksLikeInjection } from "./enrich";
@@ -153,6 +154,7 @@ export function mergeHits(semantic: Map<string, number>, structured: Set<string>
 }
 
 export interface RetrievalEnv {
+  FROZEN_AT?: string;
   DB: D1Database;
   AI?: Ai;
   VECTORS?: Vectorize;
@@ -162,7 +164,7 @@ export async function retrieve(env: RetrievalEnv, question: string, lang: "pt-BR
   const days = detectWindowDays(question);
   const techs = detectTechs(question);
   const areas = detectAreas(question);
-  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const since = new Date(newsNow(env) - days * 86_400_000).toISOString();
 
   // Semantic search.
   const semantic = new Map<string, number>();
@@ -238,7 +240,7 @@ Rules:
 - Answer in the requested language.
 - Reply with a single JSON object: {"answer": "...", "used": [1, 3], "insufficient": false}`;
 
-export function buildAskMessages(question: string, lang: "pt-BR" | "en", items: ContextItem[]): ChatMessage[] {
+export function buildAskMessages(question: string, lang: "pt-BR" | "en", items: ContextItem[], now = Date.now()): ChatMessage[] {
   const context = items
     .map((it, i) => [
       `[${i + 1}] ${it.title} (${it.source}, ${it.publishedAt.slice(0, 10)})`,
@@ -250,7 +252,7 @@ export function buildAskMessages(question: string, lang: "pt-BR" | "en", items: 
     { role: "system", content: SYSTEM },
     {
       role: "user",
-      content: `Language: ${lang === "pt-BR" ? "Brazilian Portuguese" : "English"}\nToday: ${new Date().toISOString().slice(0, 10)}\n\n<items>\n${context || "(no items)"}\n</items>\n\n<question>\n${question}\n</question>`,
+      content: `Language: ${lang === "pt-BR" ? "Brazilian Portuguese" : "English"}\nToday: ${new Date(now).toISOString().slice(0, 10)}\n\n<items>\n${context || "(no items)"}\n</items>\n\n<question>\n${question}\n</question>`,
     },
   ];
 }
@@ -320,7 +322,7 @@ export async function answerQuestion(env: RetrievalEnv, llm: LlmClient, input: A
   let tokens = { input: 0, output: 0 };
   let raw = "";
   if (items.length) {
-    const messages = buildAskMessages(input.question, input.lang, items);
+    const messages = buildAskMessages(input.question, input.lang, items, newsNow(env));
     // One repair round, like the enrichment step: show the model its invalid output and the error.
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await llm.chat(messages, { maxTokens: 700, temperature: 0.2 });
