@@ -2,6 +2,8 @@
 
 **A daily AI agent that reads official tech sources and turns them into a personalized, bilingual (PT-BR / EN) feed. It covers backend, frontend, mobile, databases, data, QA, AI, DevOps and security.**
 
+> **Paused since December 29, 2026.** Scheduled runs are off and the site shows its last edition (`FROZEN_AT` in `wrangler.toml`, `src/now.ts`). What follows describes it running.
+
 Twice a day, at 07:00 and 19:00 (São Paulo), the agent checks 65 official feeds (including the AI labs: Anthropic, OpenAI, Google, Meta, Mistral, NVIDIA and Microsoft): language blogs, release notes and changelogs. An LLM classifies each new item by area, technology, type and importance, and writes a short summary in Portuguese and in English.
 
 The web page has two views:

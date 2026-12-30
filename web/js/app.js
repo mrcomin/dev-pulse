@@ -59,6 +59,7 @@ const state = {
   areas: [],
   items: [],
   demo: new URLSearchParams(location.search).has("demo"),
+  frozenAt: null, // set while the project is paused: periods count from the last edition
   status: "loading", // loading | ready | error
 };
 
@@ -93,6 +94,7 @@ async function loadData() {
     const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
     const [tax, items] = await Promise.all([get("/api/taxonomy"), get(`/api/items?days=${state.view.days}&limit=300`)]);
     state.areas = tax.areas;
+    state.frozenAt = tax.frozenAt ?? null;
     state.items = items.items;
   } catch {
     // No backend reachable (or ?demo): sample data so the UI can still be explored.
@@ -113,6 +115,7 @@ async function loadData() {
 }
 
 // ---------- formatting ----------
+const newsNow = () => (state.frozenAt ? Date.parse(state.frozenAt) : Date.now());
 const area = (id) => state.areas.find((a) => a.id === id);
 const areaName = (id) => area(id)?.name[state.lang] ?? id;
 const techName = (id) => {
@@ -129,7 +132,7 @@ const techName = (id) => {
  */
 function askSuggestions() {
   const S = t().ask;
-  const weekAgo = Date.now() - 7 * 86_400_000;
+  const weekAgo = newsNow() - 7 * 86_400_000;
   const week = state.items.filter((i) => Date.parse(i.publishedAt) >= weekAgo);
   const pool = week.length >= 3 ? week : state.items;
   const count = (keys) => {
@@ -237,7 +240,7 @@ function dayGroups(items) {
 }
 
 /** The latest scheduled run, 07:00 or 19:00 in São Paulo (UTC-3, no DST), shown as the feed's edition. */
-function editionStamp(now = new Date()) {
+function editionStamp(now = new Date(newsNow())) {
   const brt = new Date(now.getTime() - 3 * 3600_000);
   const h = brt.getUTCHours();
   if (h < 7) brt.setUTCDate(brt.getUTCDate() - 1);
@@ -256,7 +259,7 @@ function renderHome(root) {
     el("section", { className: "hero" },
       el("div", { className: "edition", textContent: editionStamp() }),
       el("h1", { textContent: t().heroTitle(items.length, activeAreas.length) }),
-      el("p", { textContent: t().heroSub(state.view.days) }),
+      el("p", { textContent: t().heroSub(state.view.days, state.frozenAt && new Date(state.frozenAt).toLocaleDateString(state.lang, { day: "numeric", month: "long", timeZone: "America/Sao_Paulo" })) }),
     ),
   );
 
@@ -294,7 +297,7 @@ function renderHome(root) {
   if (!items.length) return root.append(messageBox(t().empty));
 
   if (state.homeArea === "all") {
-    const top = highlights(items, 3);
+    const top = highlights(items, 3, 48, newsNow());
     if (top.length) {
       root.append(sectionHead(t().highlights), grid(top, { featured: true }));
     }
@@ -423,7 +426,7 @@ function renderForYou(root) {
   const wl = waitlist.banner("foryou");
   if (wl) root.append(wl);
   if (!state.prefs.areas.length) return root.append(messageBox(t().emptyPrefs));
-  const list = applyView(state.items, state.prefs, state.view);
+  const list = applyView(state.items, state.prefs, state.view, newsNow());
   if (!list.length) return root.append(messageBox(t().empty));
   root.append(sectionHead(t().forYou, list.length), grid(list));
 }

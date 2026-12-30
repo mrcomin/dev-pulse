@@ -28,6 +28,7 @@ binding = "ASSETS"
 [triggers]
 # PAUSED on 2026-12-29 by the owner. To resume: crons = ["0,10,20,30,40,50 10,22 * * *"]
 # (an empty list removes the triggers; deleting the line would keep the old ones)
+# and remove FROZEN_AT below, the notice in web/index.html, and see alert.yml, eval.yml and dependabot.yml.
 crons = []
 
 # Free LLM: Workers AI (no API key, free daily allowance).
@@ -80,6 +81,9 @@ MAX_SUBREQUESTS = "45"
 MAX_ITEM_AGE_DAYS = "4"
 # Max new entries taken from a single feed per run
 MAX_ITEMS_PER_FEED = "5"
+
+# While paused: the end of the last run. Periods ("last 7 days") count from here, so the site is never empty.
+FROZEN_AT = "2026-12-29T23:00:00.000Z"
 
 # Secrets (set with `wrangler secret put <NAME>`):
 #   ADMIN_TOKEN  - protects /api/admin/* (manual runs, eval endpoint)

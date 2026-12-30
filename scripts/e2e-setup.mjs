@@ -13,6 +13,7 @@ const cfg = readFileSync(`${root}wrangler.toml`, "utf8")
   .replace("REPLACE_WITH_YOUR_D1_DATABASE_ID", "00000000-0000-0000-0000-000000000000")
   .replace('main = "src/index.ts"', 'main = "../src/index.ts"')
   .replace('directory = "./web"', 'directory = "../web"')
+  .replace(/^FROZEN_AT = .*$/m, "") // the test data is relative to the real time
   .replace(/^migrations_dir = .*$/m, "")
   .replace('database_name = "dev-pulse"', 'database_name = "dev-pulse"\nmigrations_dir = "../migrations"');
 writeFileSync(`${root}e2e/.wrangler.toml`, cfg);

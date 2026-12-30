@@ -23,6 +23,8 @@ export interface Env extends LlmEnv {
   DEDUP_THRESHOLD?: string;
   /** Model for the faithfulness judge (default: src/judge.ts). */
   JUDGE_MODEL?: string;
+  /** Set while the project is paused: see src/now.ts. */
+  FROZEN_AT?: string;
   /** Burst limits per network (src/net.ts): database reads that missed the cache, and public POSTs. */
   READ_LIMIT?: RateLimit;
   WRITE_LIMIT?: RateLimit;
