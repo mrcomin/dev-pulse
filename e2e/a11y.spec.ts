@@ -44,6 +44,13 @@ test.describe("keyboard and screen reader", () => {
     await expect(tech).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("the maintenance notice is shown in both languages", async ({ page }) => {
+    await openHome(page);
+    await expect(page.locator(".paused")).toContainText("Site em manutenção");
+    await page.locator('.lang-switch button[data-lang="en"]').click();
+    await expect(page.locator(".paused")).toContainText("Under maintenance");
+  });
+
   test("the footer credits the author", async ({ page }) => {
     await openHome(page);
     await expect(page.locator(".foot")).toContainText("Feito por Matheus Comin");
