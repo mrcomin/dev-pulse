@@ -6,8 +6,9 @@ name: eval
 # (shown on the public /quality page).
 # Cost: ~23 enrichment + 12 RAG + 26 + ~21 judge calls (~1.7k Workers AI neurons) + embeddings.
 on:
-  schedule:
-    - cron: "41 12 * * 0" # Sunday 09:41 America/Sao_Paulo; GitHub may start it hours later
+  # PAUSED on 2026-12-29 with the pipeline. To resume, restore:
+  # schedule:
+  #   - cron: "41 12 * * 0" # Sunday 09:41 America/Sao_Paulo; GitHub may start it hours later
   workflow_dispatch:
 
 permissions:
