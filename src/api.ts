@@ -12,6 +12,7 @@ import { DEFAULT_JUDGE_MODEL, JudgeInput, judgeBrief } from "./judge";
 import { recordHit, visitsReport } from "./visits";
 import { queryTerms, rank, SEARCH_DAYS, toDoc, type SearchDoc } from "./search";
 import { healthResponse } from "./health";
+import { frozenAt, newsNow } from "./now";
 import { clientNetwork, withinBurst } from "./net";
 
 /** Headers sent on every API response. */
@@ -127,7 +128,7 @@ async function stories(env: Env, scope: string, days: number, limit: number): Pr
             title_pt, title_en, summary_pt, summary_en, enrich_source, ${ALSO_IN_SQL} AS also_in
        FROM items WHERE status IN ('done', 'refresh') AND published_at >= ? AND (cluster_id IS NULL OR cluster_id = id)
       ORDER BY published_at DESC LIMIT ?`,
-  ).bind(new Date(Date.now() - days * 86_400_000).toISOString(), limit).all<ItemRow>();
+  ).bind(new Date(newsNow(env) - days * 86_400_000).toISOString(), limit).all<ItemRow>();
   const items = results.map(toPublicItem);
   lists.set(key, { at: Date.now(), items });
   return items;
@@ -172,7 +173,7 @@ let corpus: { db: string; at: number; docs: SearchDoc[] } | null = null;
 
 async function searchCorpus(env: Env, scope: string): Promise<SearchDoc[]> {
   if (corpus && corpus.db === scope && Date.now() - corpus.at < MEMORY_TTL_MS) return corpus.docs;
-  const since = new Date(Date.now() - SEARCH_DAYS * 86_400_000).toISOString();
+  const since = new Date(newsNow(env) - SEARCH_DAYS * 86_400_000).toISOString();
   const { results } = await env.DB.prepare(
     `SELECT id, published_at, title_pt, title_en, summary_pt, summary_en, source_name, techs, area
        FROM items WHERE status IN ('done', 'refresh') AND (cluster_id IS NULL OR cluster_id = id) AND published_at >= ?
@@ -371,14 +372,14 @@ export async function handleApi(req: Request, env: Env, ctx: ExecutionContext): 
 
   // ---- public, read-only ----
   if (req.method === "GET" || req.method === "HEAD") {
-    if (path === "/api/taxonomy") return json({ areas: AREAS }, 200, { "cache-control": "public, max-age=3600" });
+    if (path === "/api/taxonomy") return json({ areas: AREAS, frozenAt: frozenAt(env) }, 200, { "cache-control": "public, max-age=3600" });
     if (path === "/api/items") return cachedItems(req, url, env, ctx);
     if (path.startsWith("/api/items/")) return itemDetail(path.slice("/api/items/".length), url, env, ctx);
     if (path === "/api/stats") return cachedStats(url, env, ctx);
     if (path === "/api/search") return searchItems(req, url, env, ctx);
     if (path === "/api/health") {
       // For the uptime monitor: 200 or 503, with categories only. Error details stay behind the admin token.
-      return healthResponse(env.DB, url.origin);
+      return healthResponse(env.DB, url.origin, frozenAt(env) !== null);
     }
   }
 

@@ -6,13 +6,16 @@ permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: |
-          sleep 60
-          S=https://dev-pulse.mrclab.workers.dev
-          echo "RES health $(curl -s -w ' %{http_code}' "$S/api/health?p=2")"
-          echo "RES frozenAt $(curl -s "$S/api/taxonomy?p=2" | jq -c .frozenAt)"
-          for d in 1 7; do echo "RES days=$d $(curl -s "$S/api/items?days=$d&limit=300" | jq -c '[(.items | length), (.items | map(.publishedAt // .published_at) | max)]')"; done
-          echo "RES notice $(curl -s $S/ | grep -c 'class="paused"')"
-          for p in / /cases/devpulse-ai-agent /devpulse/; do echo "RES portfolio $p paused=$(curl -sL https://matheuscomin.pages.dev$p | grep -ci paused)"; done
+          npm ci --ignore-scripts >/dev/null; mkdir -p /tmp/f
+          npx tsx cmp.ts
+          npm install --ignore-scripts --no-save fast-xml-parser@5.12.1 >/dev/null
+          echo "RES old version $(node -p "require('./node_modules/fast-xml-parser/package.json').version")"
+          OLD=1 npx tsx cmp.ts

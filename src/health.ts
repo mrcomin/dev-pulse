@@ -63,11 +63,12 @@ export async function readHealth(db: D1Database, now = new Date()): Promise<{ co
 const REUSE_MS = 60_000;
 let recent: { scope: string; at: number; status: number; body: string } | null = null;
 
-export async function healthResponse(db: D1Database, scope: string): Promise<Response> {
+export async function healthResponse(db: D1Database, scope: string, paused = false): Promise<Response> {
   if (!recent || recent.scope !== scope || Date.now() - recent.at > REUSE_MS) {
     const { counts, lastRunAt } = await readHealth(db);
-    const problems = healthProblems(counts);
-    recent = { scope, at: Date.now(), status: problems.length ? 503 : 200, body: JSON.stringify({ ok: !problems.length, problems, lastRunAt }) };
+    // Paused on purpose: no runs are expected, only that the site and the database answer.
+    const problems = paused ? [] : healthProblems(counts);
+    recent = { scope, at: Date.now(), status: problems.length ? 503 : 200, body: JSON.stringify({ ok: !problems.length, problems, lastRunAt, ...(paused && { paused }) }) };
   }
   return new Response(recent.body, {
     status: recent.status,
