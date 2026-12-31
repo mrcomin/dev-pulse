@@ -8,9 +8,8 @@ name: alert
 # When everything is healthy again, the open alert is closed automatically.
 # The issue is public: it contains counts and check names only, never error messages or data.
 on:
-  # PAUSED on 2026-12-29 with the pipeline. To resume, restore:
-  # schedule:
-  #   - cron: "23 * * * *"
+  schedule:
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 permissions:
